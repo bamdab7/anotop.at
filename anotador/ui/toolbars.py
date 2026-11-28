@@ -15,6 +15,7 @@ TOOLBAR_ICON_SIZE = QSize(20, 20)
 
 POSITION_LABELS = {
     AnnotationBarPosition.LEFT: "A la izquierda (vertical)",
+    AnnotationBarPosition.RIGHT: "A la derecha (vertical)",
     AnnotationBarPosition.TOP: "Arriba (horizontal)",
     AnnotationBarPosition.HIDDEN: "Ocultas",
 }

@@ -28,6 +28,7 @@ def test_unknown_keys_are_ignored():
 def test_annotation_position():
     assert annotation_position("top") == AnnotationBarPosition.TOP
     assert annotation_position("hidden") == AnnotationBarPosition.HIDDEN
+    assert annotation_position("right") == AnnotationBarPosition.RIGHT
     assert annotation_position(None) == DEFAULT_ANNOTATION_POSITION
     assert annotation_position("diagonal") == DEFAULT_ANNOTATION_POSITION
 

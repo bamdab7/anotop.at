@@ -450,8 +450,9 @@ class MainWindow(QMainWindow):
         if position == AnnotationBarPosition.HIDDEN:
             self.annotate_bar.hide()
         else:
-            area = (Qt.LeftToolBarArea if position == AnnotationBarPosition.LEFT
-                    else Qt.TopToolBarArea)
+            area = {AnnotationBarPosition.LEFT: Qt.LeftToolBarArea,
+                    AnnotationBarPosition.RIGHT: Qt.RightToolBarArea}.get(
+                        position, Qt.TopToolBarArea)
             if self.toolBarArea(self.annotate_bar) != area:
                 self.removeToolBar(self.annotate_bar)
                 if area == Qt.TopToolBarArea:

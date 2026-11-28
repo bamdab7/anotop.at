@@ -10,6 +10,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   guardar, y las anotaciones se perdían. Ahora siempre avisa hasta que se guarda bien.
 - **Mejorado:** con mucho zoom el programa ya no se queda sin memoria ni se congela: solo
   prepara la parte de la página que se ve.
+- **Nuevo:** las herramientas de anotación pueden ir en vertical a la derecha, para dejar
+  más espacio a la página (Personalizar barras de herramientas › Herramientas de anotación).
 
 ## 1.2.3
 

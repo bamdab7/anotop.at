@@ -14,6 +14,7 @@ DEFAULT_HIDDEN = frozenset({"open", "save_as", "undo", "redo"})
 
 class AnnotationBarPosition(Enum):
     LEFT = "left"      # vertical, a la izquierda (como en Acrobat)
+    RIGHT = "right"    # vertical, a la derecha: no se junta con las miniaturas
     TOP = "top"        # horizontal y centrada, debajo de la barra principal (Vista Previa)
     HIDDEN = "hidden"
 
