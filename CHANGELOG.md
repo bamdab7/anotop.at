@@ -14,6 +14,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   más espacio a la página (Personalizar barras de herramientas › Herramientas de anotación).
 - **Mejorado:** las barras de desplazamiento tienen los bordes redondeados, como el resto
   de la app.
+- **Corregido:** con el tema oscuro, cuando una búsqueda no encontraba nada, el campo se
+  ponía rosa claro y no se leía lo escrito.
 
 ## 1.2.3
 

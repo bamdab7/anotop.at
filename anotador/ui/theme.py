@@ -36,6 +36,7 @@ class Colors:
     field_border: str
     pill: str          # fondo de los grupos de botones («pastillas»)
     scroll: str        # barras de desplazamiento
+    not_found: str     # fondo del buscador cuando no hay resultados
 
 
 LIGHT = Colors(
@@ -43,14 +44,15 @@ LIGHT = Colors(
     text="#1d1d1f", secondary="#86868b", icon="#58585d", separator="#dcdcdf",
     hover="rgba(0, 0, 0, 0.06)", pressed="rgba(0, 0, 0, 0.11)", accent="#007aff",
     focus="rgba(0, 122, 255, 0.55)", field_border="#d2d2d7", pill="rgba(0, 0, 0, 0.05)",
-    scroll="rgba(0, 0, 0, 0.28)")
+    scroll="rgba(0, 0, 0, 0.28)", not_found="#ffd6d6")
 
 DARK = Colors(
     toolbar="#2b2b2d", sidebar="#232325", content="#1a1a1c", base="#1e1e20",
     text="#f5f5f7", secondary="#98989d", icon="#c7c7cc", separator="#3a3a3c",
     hover="rgba(255, 255, 255, 0.08)", pressed="rgba(255, 255, 255, 0.15)",
     accent="#0a84ff", focus="rgba(10, 132, 255, 0.6)", field_border="#48484a",
-    pill="rgba(255, 255, 255, 0.07)", scroll="rgba(255, 255, 255, 0.3)")
+    pill="rgba(255, 255, 255, 0.07)", scroll="rgba(255, 255, 255, 0.3)",
+    not_found="#5c2b2e")
 
 UI_FONTS = ("Segoe UI Variable Text", "Segoe UI")
 UI_FONT_SIZE = 9.5  # puntos: unos 13 px, como el texto de las apps de macOS
@@ -156,6 +158,7 @@ QLineEdit, QComboBox, QPlainTextEdit {{ background: {c.base}; color: {c.text};
     selection-background-color: {c.accent}; selection-color: #ffffff; }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 2px solid {c.focus};
     padding: 2px 6px; }}
+QLineEdit[notFound="true"] {{ background: {c.not_found}; }}
 QComboBox::drop-down {{ border: none; width: 18px; }}
 QComboBox::down-arrow {{ image: url({chevron}); width: 10px; height: 10px; }}
 QComboBox QAbstractItemView {{ background: {c.base}; border: 1px solid {c.separator};

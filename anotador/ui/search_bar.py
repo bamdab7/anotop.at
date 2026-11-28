@@ -201,4 +201,8 @@ class SearchBar(QWidget):
         self.counter.setText(self._results.status_text() if self._results is not None else "")
         not_found = (self._results is not None and self._results.finished
                      and not self._results.hits)
-        self.edit.setStyleSheet("QLineEdit { background: #ffd6d6; }" if not_found else "")
+        if self.edit.property("notFound") != not_found:
+            # El color lo pone el tema (claro u oscuro) con la regla QLineEdit[notFound="true"].
+            self.edit.setProperty("notFound", not_found)
+            self.edit.style().unpolish(self.edit)
+            self.edit.style().polish(self.edit)
