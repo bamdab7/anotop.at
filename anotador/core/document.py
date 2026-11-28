@@ -139,6 +139,9 @@ class PdfDocument:
     def __init__(self, path):
         self.path = Path(path)
         self.modified = False  # hay anotaciones sin guardar
+        # El archivo abierto no es ``path`` sino la copia temporal de un guardado que
+        # falló: aunque se deshaga todo, hay cambios que aún no están en ``path``.
+        self._unsaved_base = False
         self._words: dict[int, list] = {}
         self._annots: dict[int, list[AnnotationInfo]] = {}  # caché por página
         self._inks: dict[int, list[_InkStrokes]] = {}  # trazos para la goma, por página
@@ -661,7 +664,7 @@ class PdfDocument:
 
     def _update_modified(self) -> None:
         if self._journal and self._operation_open is None:
-            self.modified = self._position() != 0
+            self.modified = self._unsaved_base or self._position() != 0
 
     # ---- Guardar -----------------------------------------------------------
 
@@ -686,6 +689,7 @@ class PdfDocument:
             raise DocumentError(f"No se pudo guardar «{target.name}»: {exc}") from exc
         self.path = target
         self.modified = False
+        self._unsaved_base = False
         self._annots.clear()  # al guardar se pueden renumerar los objetos (xref)
         self._inks.clear()
 
@@ -702,6 +706,8 @@ class PdfDocument:
             # temporal para no perder las anotaciones; el próximo guardado la limpia.
             self._doc = pymupdf.open(temp)
             self._start_history()
+            self._unsaved_base = True  # la posición 0 del historial ya no es el archivo
+            self.modified = True
             raise
         self._doc = pymupdf.open(target)
         self._start_history()
@@ -717,5 +723,10 @@ class PdfDocument:
             old_name.unlink(missing_ok=True)
 
     def close(self) -> None:
+        """Cierra el PDF. Si se trabajaba con la copia de un guardado fallido, la borra:
+        cerrar sin guardar es descartar esos cambios (la ventana ya lo ha preguntado)."""
         self._close_text_doc()
+        name = Path(self._doc.name)
         self._doc.close()
+        if name.name.endswith(TEMP_SUFFIX):
+            name.unlink(missing_ok=True)

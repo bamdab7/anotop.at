@@ -5,6 +5,10 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Corregido:** si no se podía guardar (por ejemplo, porque otro programa tenía el PDF
+  abierto), en algunos casos el programa dejaba cerrar sin avisar de que había cambios sin
+  guardar, y las anotaciones se perdían. Ahora siempre avisa hasta que se guarda bien.
+
 ## 1.2.3
 
 - **Corregido:** al pulsar «Descargar e instalar», el programa se cerraba pero la

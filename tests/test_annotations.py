@@ -2,7 +2,7 @@ import pymupdf
 import pytest
 
 from anotador.core.annotations import MARKUP_COLORS, MarkupKind
-from anotador.core.document import PdfDocument
+from anotador.core.document import DocumentError, PdfDocument
 
 YELLOW = MARKUP_COLORS[0][1]
 GREEN = MARKUP_COLORS[1][1]
@@ -147,6 +147,47 @@ def test_save_without_incremental_replaces_file(text_pdf, tmp_path):
         [annot] = list(page.annots())
         assert annot.type[1] == "StrikeOut"
         assert_color(annot.colors["stroke"], YELLOW)
+
+
+def test_failed_save_keeps_changes_marked_as_unsaved(text_pdf, tmp_path):
+    """Si no se puede sustituir el archivo (otro programa lo tiene abierto), los
+    cambios siguen contando como sin guardar aunque se deshaga todo, y se guardan
+    bien al reintentar."""
+    path = text_pdf()
+    doc = PdfDocument(path)
+    doc._doc.can_save_incrementally = lambda: False
+    sel = doc.select_text(0, word_center(doc, "Primera"), word_center(doc, "Primera"))
+    doc.add_text_markup(sel, MarkupKind.HIGHLIGHT, YELLOW)
+    blocker = open(path, "rb")  # en Windows, así no se puede reemplazar el archivo
+    try:
+        with pytest.raises(DocumentError):
+            doc.save()
+        assert doc.modified
+        doc.add_text_markup(sel, MarkupKind.UNDERLINE, YELLOW)
+        doc.undo()
+        assert doc.modified  # el resaltado sigue sin estar en el archivo real
+    finally:
+        blocker.close()
+
+    doc.save()  # ya se puede: el reintento funciona
+    assert not doc.modified
+    assert not list(tmp_path.glob("*.guardando~"))
+    doc.close()
+    with pymupdf.open(path) as raw:
+        assert [a.type[1] for a in raw[0].annots()] == ["Highlight"]
+
+
+def test_closing_after_failed_save_removes_temporary_copy(text_pdf, tmp_path):
+    path = text_pdf()
+    doc = PdfDocument(path)
+    doc._doc.can_save_incrementally = lambda: False
+    sel = doc.select_text(0, word_center(doc, "Primera"), word_center(doc, "Primera"))
+    doc.add_text_markup(sel, MarkupKind.HIGHLIGHT, YELLOW)
+    with open(path, "rb"):
+        with pytest.raises(DocumentError):
+            doc.save()
+    doc.close()  # «No guardar»
+    assert not list(tmp_path.glob("*.guardando~"))
 
 
 def test_markup_on_rotated_page_covers_the_text(text_pdf):
