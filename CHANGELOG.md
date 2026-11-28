@@ -18,6 +18,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   ponía rosa claro y no se leía lo escrito.
 - **Corregido:** al escribir con AltGr en un campo de texto (por ejemplo «€» con AltGr+E)
   se activaba una herramienta de anotación en lugar de escribirse el carácter.
+- **Nuevo:** botón «Cancelar» para detener la descarga de una actualización. Cerrar la
+  ventana durante la descarga también la detiene.
 
 ## 1.2.3
 

@@ -5,6 +5,7 @@ descarga van en un hilo aparte para que la ventana no se congele.
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,10 @@ from .windows_dialog import running_exe
 # Lo que se espera a que el script de actualización dé señales de vida antes de cerrar
 # la app. PowerShell suele tardar uno o dos segundos en arrancar; con el antivirus, más.
 UPDATER_START_TIMEOUT_S = 30
+
+
+class DownloadCancelled(Exception):
+    """La usuaria ha pulsado «Cancelar» o ha cerrado el diálogo durante la descarga."""
 
 
 class _Bridge(QObject):
@@ -114,11 +119,17 @@ class UpdateDialog(QDialog):
         self.page_button.hide()
         self.close_button = QPushButton("Cerrar", self)
         self.close_button.clicked.connect(self.reject)
+        self.cancel_button = QPushButton("Cancelar", self)
+        self.cancel_button.setToolTip("Detener la descarga")
+        self.cancel_button.clicked.connect(self.cancel_download)
+        self.cancel_button.hide()
+        self._cancel: threading.Event | None = None  # existe mientras se descarga
 
         buttons = QHBoxLayout()
         buttons.addWidget(self.page_button)
         buttons.addStretch(1)
         buttons.addWidget(self.close_button)
+        buttons.addWidget(self.cancel_button)
         buttons.addWidget(self.install_button)
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
@@ -173,18 +184,34 @@ class UpdateDialog(QDialog):
         if not self._before_install():  # cambios sin guardar: la usuaria ha cancelado
             return
         self.install_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.show()
+        self.progress.setMaximum(100)
         self.progress.setValue(0)
         self.progress.show()
         self.status.setText("Descargando…")
         folder = Path(tempfile.mkdtemp(prefix="anotador-actualizacion-"))
         url, size = self._release.download_url, self._release.size
+        cancel = self._cancel = threading.Event()
+
+        def report(done: int, total: int) -> None:
+            if cancel.is_set():  # corta la descarga en el siguiente trozo
+                raise DownloadCancelled()
+            self._bridge.progress.emit(done, total)
 
         def work():
-            new = folder / ASSET_NAME
-            self._download(url, new, self._bridge.progress.emit)
-            if not looks_like_exe(new, size):
-                raise RuntimeError("la descarga está incompleta o no es el programa")
-            return new
+            try:
+                new = folder / ASSET_NAME
+                self._download(url, new, report)
+                if cancel.is_set():
+                    raise DownloadCancelled()
+                if not looks_like_exe(new, size):
+                    raise RuntimeError("la descarga está incompleta o no es el programa")
+                return new
+            except BaseException:
+                # Sin descarga válida, la carpeta temporal no sirve para nada.
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
 
         self._bridge.done.connect(self._on_downloaded, Qt.SingleShotConnection)
         _in_background(work, self._bridge)
@@ -196,7 +223,30 @@ class UpdateDialog(QDialog):
         else:
             self.progress.setMaximum(0)  # tamaño desconocido: barra animada
 
+    def cancel_download(self) -> None:
+        """Detiene la descarga en curso. La carpeta temporal se borra al pararse."""
+        if self._cancel is None:
+            return
+        self._cancel.set()
+        self.cancel_button.setEnabled(False)
+        self.status.setText("Cancelando la descarga…")
+
+    def reject(self) -> None:
+        self.cancel_download()  # cerrar a mitad de descarga también la cancela
+        super().reject()
+
     def _on_downloaded(self, new: Path | None, error) -> None:
+        cancelled = self._cancel is None or self._cancel.is_set()
+        self._cancel = None
+        self.cancel_button.hide()
+        if cancelled or isinstance(error, DownloadCancelled):
+            if new is not None:  # terminó justo cuando se canceló
+                shutil.rmtree(new.parent, ignore_errors=True)
+            self.progress.hide()
+            self.install_button.setEnabled(True)
+            self.status.setText("Descarga cancelada. Puedes volver a intentarlo cuando "
+                                "quieras.")
+            return
         if error is not None:
             self.progress.hide()
             self.install_button.setEnabled(True)

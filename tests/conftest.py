@@ -20,3 +20,12 @@ def make_pdf(tmp_path):
         return path
 
     return _make
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    """Aplicación de Qt sin ventana visible, para los tests de la interfaz."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
