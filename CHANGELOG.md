@@ -12,6 +12,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   prepara la parte de la página que se ve.
 - **Nuevo:** las herramientas de anotación pueden ir en vertical a la derecha, para dejar
   más espacio a la página (Personalizar barras de herramientas › Herramientas de anotación).
+- **Mejorado:** las barras de desplazamiento tienen los bordes redondeados, como el resto
+  de la app.
 
 ## 1.2.3
 

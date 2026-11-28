@@ -186,9 +186,11 @@ QMenu::icon {{ padding-left: 8px; }}
 QToolTip {{ background: {c.base}; color: {c.text}; border: 1px solid {c.separator};
     border-radius: 6px; padding: 4px 8px; }}
 
-/* ---- Barras de desplazamiento finas */
-QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px 1px; }}
-QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 1px 2px; }}
+/* ---- Barras de desplazamiento finas, en forma de pastilla.
+   OJO: si el radio pasa de la mitad del grosor de la barra, Qt no redondea nada y
+   la dibuja rectangular. Grosor: 12 - 2 (margen de la barra) - 4 (del asa) = 6 px. */
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px 1px; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 1px 2px; }}
 QScrollBar::handle {{ background: {c.scroll}; border-radius: 3px; }}
 QScrollBar::handle:vertical {{ min-height: 32px; margin: 0px 2px; }}
 QScrollBar::handle:horizontal {{ min-width: 32px; margin: 2px 0px; }}
