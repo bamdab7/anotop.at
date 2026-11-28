@@ -71,3 +71,17 @@ def test_zoom_to_fit_keeps_whole_page_inside_box():
     zoom = g.zoom_to_fit(600, 300, 200, 200)
     assert g.points_to_pixels(600, zoom) == pytest.approx(200)
     assert g.zoom_to_fit(0, 300, 200, 200) == 1.0
+
+
+def test_page_pixels_matches_rendering():
+    assert g.page_pixels(300, 400, 1.5) == (600, 800)
+    assert g.page_pixels(300, 400, 1.5, device_pixel_ratio=2.0) == (1200, 1600)
+
+
+@pytest.mark.parametrize("dpr", [1.0, 1.5, 2.0])
+def test_zoom_for_pixels_stays_within_budget(dpr):
+    zoom = g.zoom_for_pixels(595, 842, 4_000_000, dpr)
+    width, height = g.page_pixels(595, 842, zoom, dpr)
+    assert 3_950_000 < width * height <= 4_000_000 * 1.01
+    # Un A4 al 800 % pasa de 50 millones de píxeles: ahí no cabe entero.
+    assert g.zoom_for_pixels(595, 842, 16_000_000, dpr) < 8.0

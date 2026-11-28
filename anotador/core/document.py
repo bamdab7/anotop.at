@@ -38,9 +38,13 @@ class RenderedPage:
     height: int
     stride: int
     samples: bytes
+    # Si es un trozo de la página: dónde va, en píxeles de la imagen de la página entera.
+    x: int = 0
+    y: int = 0
 
 
 TEMP_SUFFIX = ".guardando~"
+DISPLAY_LIST_CACHE = 6  # páginas ya interpretadas que se guardan para renderizarlas
 _TEXT_MARKUP_TYPES = {pymupdf.PDF_ANNOT_HIGHLIGHT, pymupdf.PDF_ANNOT_UNDERLINE,
                       pymupdf.PDF_ANNOT_STRIKE_OUT, pymupdf.PDF_ANNOT_SQUIGGLY}
 
@@ -170,17 +174,34 @@ class PdfDocument:
         return list(self._sizes)
 
     def render_page(self, index: int, zoom: float, device_pixel_ratio: float = 1.0,
-                    night: bool = False) -> RenderedPage:
+                    night: bool = False, clip=None) -> RenderedPage:
         """Renderiza la página ``index``; ``device_pixel_ratio`` da nitidez en pantallas escaladas.
 
-        Con ``night`` la página sale oscura y el texto claro (modo noche).
+        Con ``night`` la página sale oscura y el texto claro (modo noche). Con
+        ``clip`` (x0, y0, x1, y1 en píxeles de la imagen de la página entera) solo
+        se renderiza ese trozo: sus píxeles son idénticos a los de la página entera.
         """
         scale = scale_for_zoom(zoom) * device_pixel_ratio
-        pix = self._doc[index].get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+        area = None
+        if clip is not None:
+            area = pymupdf.Rect(*clip) / scale  # el recorte va en puntos de la página visible
+        pix = self._display_list(index).get_pixmap(
+            matrix=pymupdf.Matrix(scale, scale), alpha=False, clip=area)
         if night:
             samples = night_pixels(pix.samples, pix.width, pix.height, pix.stride)
-            return RenderedPage(pix.width, pix.height, pix.width * 3, samples)
-        return RenderedPage(pix.width, pix.height, pix.stride, bytes(pix.samples))
+            return RenderedPage(pix.width, pix.height, pix.width * 3, samples, pix.x, pix.y)
+        return RenderedPage(pix.width, pix.height, pix.stride, bytes(pix.samples), pix.x, pix.y)
+
+    def _display_list(self, index: int):
+        """La página ya interpretada, para renderizar varios trozos sin leerla cada vez."""
+        lists = self._display_lists
+        if index in lists:
+            lists[index] = lists.pop(index)  # la más reciente, al final
+        else:
+            lists[index] = self._doc[index].get_displaylist()
+            while len(lists) > DISPLAY_LIST_CACHE:
+                del lists[next(iter(lists))]
+        return lists[index]
 
     def outline(self) -> list[OutlineEntry]:
         """Índice (marcadores) del PDF en orden; lista vacía si no tiene."""
@@ -501,6 +522,7 @@ class PdfDocument:
         self.modified = True
         self._annots.pop(index, None)
         self._inks.pop(index, None)
+        self._display_lists.pop(index, None)
 
     def annotations(self, index: int) -> list[AnnotationInfo]:
         """Anotaciones de la página ``index`` (todas, también las que ya traía el PDF)."""
@@ -557,6 +579,7 @@ class PdfDocument:
         # tal como se abrió o guardó.
         self._steps: dict[int, HistoryStep] = {}
         self._operation_open: _OpenOperation | None = None
+        self._display_lists: dict = {}  # son del archivo abierto: al cambiarlo, se tiran
         try:
             self._doc.journal_enable()
             self._journal = True
@@ -660,6 +683,7 @@ class PdfDocument:
     def _after_history_move(self) -> None:
         self._annots.clear()
         self._inks.clear()
+        self._display_lists.clear()
         self._update_modified()
 
     def _update_modified(self) -> None:
@@ -726,6 +750,7 @@ class PdfDocument:
         """Cierra el PDF. Si se trabajaba con la copia de un guardado fallido, la borra:
         cerrar sin guardar es descartar esos cambios (la ventana ya lo ha preguntado)."""
         self._close_text_doc()
+        self._display_lists.clear()
         name = Path(self._doc.name)
         self._doc.close()
         if name.name.endswith(TEMP_SUFFIX):

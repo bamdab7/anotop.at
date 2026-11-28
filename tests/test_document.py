@@ -37,6 +37,34 @@ def test_render_rotated_page(make_pdf):
     doc.close()
 
 
+@pytest.mark.parametrize("rotation", [0, 90])
+@pytest.mark.parametrize("night", [False, True])
+def test_render_clip_matches_the_whole_page(make_pdf, rotation, night):
+    """Un trozo (tesela) tiene exactamente los píxeles de esa zona de la página entera:
+    así, al juntar teselas no se ven costuras."""
+    doc = PdfDocument(make_pdf([(300, 400, rotation)]))
+    full = doc.render_page(0, zoom=2.0, night=night)
+    tile = doc.render_page(0, zoom=2.0, night=night, clip=(10, 30, 90, 70))
+    assert (tile.x, tile.y, tile.width, tile.height) == (10, 30, 80, 40)
+    for row in range(tile.height):
+        start = (tile.y + row) * full.stride + tile.x * 3
+        assert (tile.samples[row * tile.stride:row * tile.stride + tile.width * 3]
+                == full.samples[start:start + tile.width * 3])
+    doc.close()
+
+
+def test_render_reflects_new_annotations(make_pdf):
+    """La página ya interpretada que se guarda para las teselas se renueva al anotar."""
+    doc = PdfDocument(make_pdf([(300, 400)]))
+    before = doc.render_page(0, zoom=1.0, clip=(0, 0, 100, 100)).samples
+    doc.add_ink(0, [[(10, 10), (60, 60)]], (1.0, 0.0, 0.0), 5.0)
+    after = doc.render_page(0, zoom=1.0, clip=(0, 0, 100, 100)).samples
+    assert after != before
+    doc.undo()
+    assert doc.render_page(0, zoom=1.0, clip=(0, 0, 100, 100)).samples == before
+    doc.close()
+
+
 def test_invalid_file_raises_document_error(tmp_path):
     bad = tmp_path / "roto.pdf"
     bad.write_bytes(b"esto no es un pdf")

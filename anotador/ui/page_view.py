@@ -1,9 +1,14 @@
 """Widget que muestra el documento en scroll continuo.
 
 Solo se renderizan las páginas visibles (más una de margen arriba y abajo).
-El renderizado se hace fuera del ``paintEvent``, de una página en una, para
+El renderizado se hace fuera del ``paintEvent``, de una imagen en una, para
 que el scroll siga siendo fluido; mientras tanto se pinta la página en blanco
 o, si se acaba de cambiar el zoom, la imagen anterior reescalada.
+
+Con mucho zoom, la imagen de una página entera ocuparía cientos de MB. Si pasa
+de ``FULL_PAGE_MAX_PIXELS``, de la página se guarda solo una vista previa de
+baja resolución y, encima, se pintan teselas nítidas de la zona visible (ver
+``anotador.core.tiles``). Lo que se guarda en memoria se limita en MB.
 """
 
 from collections import OrderedDict
@@ -17,15 +22,20 @@ from PySide6.QtWidgets import QAbstractScrollArea, QMenu
 from anotador.core.annotations import (MARKUP_COLORS, PEN_WIDTHS, AnnotationInfo, Color,
                                        TextSelection)
 from anotador.core.document import PdfDocument
-from anotador.core.geometry import (clamp_zoom, pixels_to_points, points_to_pixels, zoom_in,
-                                    zoom_out, zoom_to_fit_page, zoom_to_fit_width)
+from anotador.core.geometry import (clamp_zoom, page_pixels, pixels_to_points,
+                                    points_to_pixels, zoom_for_pixels, zoom_in, zoom_out,
+                                    zoom_to_fit_page, zoom_to_fit_width)
 from anotador.core.layout import MARGIN_PX, DocumentPoint, PageLayout
 from anotador.core.night import NIGHT_DARK, night_color
+from anotador.core.tiles import TILE_PX, tile_rect, tiles_in_view
 
 from . import theme
 from anotador.core.search import SearchHit, SearchResults
 
-CACHE_SIZE = 24          # páginas renderizadas que se guardan en memoria
+CACHE_BYTES = 320 * 1024 * 1024  # imágenes que se guardan en memoria, como mucho
+FULL_PAGE_MAX_PIXELS = 16_000_000  # hasta aquí (~48 MB) la página va en una sola imagen
+PREVIEW_PIXELS = 4_000_000  # vista previa de una página que va por teselas (~12 MB)
+TILE_MARGIN_PX = 256  # teselas que se preparan algo antes de que entren en la vista
 RERENDER_DELAY_MS = 120  # espera tras un cambio de zoom antes de re-renderizar
 WHEEL_ZOOM_FACTOR = 1.15  # zoom por cada "clic" de la rueda con Ctrl
 # Fondo alrededor de las páginas: gris claro como Papers o Edge; oscuro si Windows
@@ -107,11 +117,26 @@ class FitMode(Enum):
     PAGE = "page"    # la página se ve entera (ancho y alto)
 
 
-class _CachedPage:
-    __slots__ = ("zoom", "dpr", "image")
+class _CachedImage:
+    """Imagen renderizada: una página entera (o su vista previa) o una tesela.
 
-    def __init__(self, zoom, dpr, image):
-        self.zoom, self.dpr, self.image = zoom, dpr, image
+    ``stale`` marca que la página ha cambiado (anotación, modo noche): se sigue
+    pintando hasta que llega la nueva, así no parpadea.
+    """
+
+    __slots__ = ("zoom", "dpr", "image", "x", "y", "stale")
+
+    def __init__(self, zoom, dpr, image, x=0, y=0):
+        self.zoom, self.dpr, self.image, self.x, self.y = zoom, dpr, image, x, y
+        self.stale = False
+
+    @property
+    def size_bytes(self) -> int:
+        return self.image.sizeInBytes()
+
+
+# Clave de la caché: (página, None) para la página entera, (página, (col, fila)) para teselas.
+PAGE_IMAGE = None
 
 
 class PageView(QAbstractScrollArea):
@@ -139,7 +164,8 @@ class PageView(QAbstractScrollArea):
         self._zoom = 1.0
         self._fit = FitMode.NONE
         self._layout = PageLayout([], self._zoom)
-        self._cache: OrderedDict[int, _CachedPage] = OrderedDict()
+        self._cache: OrderedDict[tuple, _CachedImage] = OrderedDict()  # el más usado, al final
+        self._cache_bytes = 0
         self._current_page = -1
         self._search: SearchResults | None = None
         self._selection: TextSelection | None = None
@@ -204,6 +230,7 @@ class PageView(QAbstractScrollArea):
         self.select_annotation(None)
         self.set_tool(Tool.SELECT)
         self._cache.clear()
+        self._cache_bytes = 0
         self._render_timer.stop()
         if doc is not None and self._fit != FitMode.NONE:
             self._zoom = self._fit_zoom()
@@ -311,9 +338,9 @@ class PageView(QAbstractScrollArea):
 
         Mientras tanto se sigue viendo la imagen anterior, así no parpadea.
         """
-        cached = self._cache.get(index)
-        if cached is not None:
-            cached.zoom = None  # deja de estar al día
+        for (page, _), cached in self._cache.items():
+            if page == index:
+                cached.stale = True  # deja de estar al día
         self.viewport().update()
         self._schedule_render()
 
@@ -358,7 +385,7 @@ class PageView(QAbstractScrollArea):
             return
         self._night = night
         for cached in self._cache.values():
-            cached.zoom = None  # se ve la imagen anterior hasta que llega la nueva
+            cached.stale = True  # se ve la imagen anterior hasta que llega la nueva
         self.viewport().update()
         self._schedule_render()
 
@@ -511,18 +538,52 @@ class PageView(QAbstractScrollArea):
 
     # ---- Renderizado -------------------------------------------------------
 
-    def _is_fresh(self, cached: _CachedPage | None) -> bool:
-        return (cached is not None and cached.zoom == self._zoom
+    def _page_image_zoom(self, index: int) -> tuple[float, bool]:
+        """Zoom de la imagen entera de la página y si, además, lleva teselas encima."""
+        width, height = self._doc.page_sizes[index]
+        dpr = self.devicePixelRatioF()
+        if self._zoom <= zoom_for_pixels(width, height, FULL_PAGE_MAX_PIXELS, dpr):
+            return self._zoom, False
+        # Vista previa: no depende del zoom, así no se repite al acercar o alejar.
+        return min(self._zoom, zoom_for_pixels(width, height, PREVIEW_PIXELS, dpr)), True
+
+    def _visible_tiles(self, index: int, margin: float = 0.0) -> list:
+        """Teselas de la página ``index`` que se ven, con ``margin`` px de más alrededor."""
+        r = self._layout.rects[index]
+        dpr = self.devicePixelRatioF()
+        origin = self._origin()
+        left = -origin.x() - r.x - margin
+        top = -origin.y() - r.y - margin
+        right = left + self.viewport().width() + 2 * margin
+        bottom = top + self.viewport().height() + 2 * margin
+        width, height = page_pixels(*self._doc.page_sizes[index], self._zoom, dpr)
+        return tiles_in_view(width, height, (left * dpr, top * dpr, right * dpr, bottom * dpr))
+
+    def _can_paint(self, cached: _CachedImage | None, zoom: float) -> bool:
+        """Hecha con este zoom y esta pantalla (aunque la página haya cambiado después)."""
+        return (cached is not None and cached.zoom == zoom
                 and cached.dpr == self.devicePixelRatioF())
 
-    def _pages_to_render(self) -> list[int]:
+    def _is_fresh(self, cached: _CachedImage | None, zoom: float) -> bool:
+        return self._can_paint(cached, zoom) and not cached.stale
+
+    def _pending_renders(self) -> list[tuple]:
+        """Lo que falta por renderizar, por orden: las páginas visibles, sus teselas y
+        una página de margen por arriba y otra por abajo."""
         visible = self._visible_pages()
         if not visible:
             return []
-        # Primero las visibles; después una de margen por arriba y otra por abajo.
-        wanted = list(visible) + [visible.start - 1, visible.stop]
-        return [i for i in wanted
-                if 0 <= i < len(self._layout) and not self._is_fresh(self._cache.get(i))]
+        pages, tiles, margin = [], [], []
+        for i in [*visible, visible.start - 1, visible.stop]:
+            if not 0 <= i < len(self._layout):
+                continue
+            zoom, tiled = self._page_image_zoom(i)
+            if not self._is_fresh(self._cache.get((i, PAGE_IMAGE)), zoom):
+                (pages if i in visible else margin).append((i, PAGE_IMAGE))
+            if tiled and i in visible:
+                tiles += [(i, t) for t in self._visible_tiles(i, TILE_MARGIN_PX)
+                          if not self._is_fresh(self._cache.get((i, t)), self._zoom)]
+        return pages + tiles + margin
 
     def _schedule_render(self, delay_ms: int = 0) -> None:
         if delay_ms > 0 or not self._render_timer.isActive():
@@ -531,24 +592,60 @@ class PageView(QAbstractScrollArea):
     def _render_next(self) -> None:
         if self._doc is None:
             return
-        pending = self._pages_to_render()
-        if not pending:
-            return
-        index = pending[0]
-        dpr = self.devicePixelRatioF()
-        page = self._doc.render_page(index, self._zoom, dpr, night=self._night)
-        image = QImage(page.samples, page.width, page.height, page.stride,
-                       QImage.Format_RGB888).copy()
-        image.setDevicePixelRatio(dpr)
-        self._cache[index] = _CachedPage(self._zoom, dpr, image)
-        # Los trazos recién terminados ya forman parte de la imagen.
-        self._pending_strokes = [s for s in self._pending_strokes if s.page != index]
-        self._cache.move_to_end(index)
-        while len(self._cache) > CACHE_SIZE:
-            self._cache.popitem(last=False)
-        self.viewport().update()
-        if len(pending) > 1:
+        pending = self._pending_renders()
+        if pending:
+            key = pending.pop(0)
+            index, tile = key
+            dpr = self.devicePixelRatioF()
+            if tile is PAGE_IMAGE:
+                zoom, clip = self._page_image_zoom(index)[0], None
+            else:
+                zoom = self._zoom
+                clip = tile_rect(tile, *page_pixels(*self._doc.page_sizes[index], zoom, dpr))
+            page = self._doc.render_page(index, zoom, dpr, night=self._night, clip=clip)
+            image = QImage(page.samples, page.width, page.height, page.stride,
+                           QImage.Format_RGB888).copy()
+            image.setDevicePixelRatio(dpr)
+            self._store(key, _CachedImage(zoom, dpr, image, page.x, page.y))
+            self.viewport().update()
+        # Los trazos recién terminados ya forman parte de la imagen cuando su página
+        # no tiene nada pendiente.
+        waiting = {i for i, _ in pending}
+        self._pending_strokes = [s for s in self._pending_strokes if s.page in waiting]
+        if pending:
             self._schedule_render()
+
+    def _store(self, key: tuple, cached: _CachedImage) -> None:
+        """Guarda una imagen y, si se pasa de ``CACHE_BYTES``, tira las menos usadas."""
+        self._drop(key)
+        self._cache[key] = cached
+        self._cache_bytes += cached.size_bytes
+        # Las teselas de otro zoom o de otra pantalla ya no se pueden pintar.
+        for other in [k for k, c in self._cache.items()
+                      if k[1] is not PAGE_IMAGE and not self._can_paint(c, self._zoom)]:
+            self._drop(other)
+        while self._cache_bytes > CACHE_BYTES and len(self._cache) > 1:
+            self._drop(next(iter(self._cache)))
+
+    def _drop(self, key: tuple) -> None:
+        cached = self._cache.pop(key, None)
+        if cached is not None:
+            self._cache_bytes -= cached.size_bytes
+
+    def _paint_tiles(self, painter: QPainter, index: int, target: QRectF) -> None:
+        """Teselas nítidas encima de la vista previa. Van 1:1 y con la esquina de la
+        página en un píxel físico exacto, así no se ven costuras entre ellas."""
+        dpr = self.devicePixelRatioF()
+        x0, y0 = round(target.x() * dpr), round(target.y() * dpr)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        for tile in self._visible_tiles(index):
+            key = (index, tile)
+            cached = self._cache.get(key)
+            if self._can_paint(cached, self._zoom):
+                self._cache.move_to_end(key)
+                painter.drawImage(QPointF((x0 + cached.x) / dpr, (y0 + cached.y) / dpr),
+                                  cached.image)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
 
     # ---- Eventos de Qt -----------------------------------------------------
 
@@ -565,7 +662,6 @@ class PageView(QAbstractScrollArea):
             return
 
         origin = self._origin()
-        needs_render = False
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         for i in self._visible_pages():
             r = self._layout.rects[i]
@@ -579,19 +675,20 @@ class PageView(QAbstractScrollArea):
             painter.setPen(QPen(NIGHT_BORDER if self._night else BORDER, 1))
             painter.setBrush(NIGHT_PAPER if self._night else Qt.white)
             painter.drawRect(target.adjusted(-0.5, -0.5, 0.5, 0.5))
-            cached = self._cache.get(i)
+            cached = self._cache.get((i, PAGE_IMAGE))
             if cached is not None:
                 # Si el zoom ha cambiado, se ve la imagen vieja reescalada hasta re-renderizar.
                 painter.drawImage(target, cached.image)
-            if not self._is_fresh(cached):
-                needs_render = True
+                self._cache.move_to_end((i, PAGE_IMAGE))
+            if self._page_image_zoom(i)[1]:
+                self._paint_tiles(painter, i, target)
             self._paint_hits(painter, i, origin)
         self._paint_selection(painter, origin)
         self._paint_annotation_feedback(painter, origin)
         self._paint_strokes(painter, origin)
         painter.end()
 
-        if needs_render and not self._render_timer.isActive():
+        if not self._render_timer.isActive() and self._pending_renders():
             self._schedule_render()
 
     def _paint_hits(self, painter: QPainter, page: int, origin: QPointF) -> None:

@@ -5,6 +5,8 @@ con zoom 1.0 (100 %) mostramos la página a su tamaño real en una pantalla
 de 96 ppp. Toda conversión entre ambos sistemas pasa por ``scale_for_zoom``.
 """
 
+import math
+
 PDF_POINTS_PER_INCH = 72.0
 SCREEN_DPI = 96.0
 
@@ -24,6 +26,23 @@ def points_to_pixels(value: float, zoom: float) -> float:
 
 def pixels_to_points(value: float, zoom: float) -> float:
     return value / scale_for_zoom(zoom)
+
+
+def page_pixels(width_pt: float, height_pt: float, zoom: float,
+                device_pixel_ratio: float = 1.0) -> tuple[int, int]:
+    """Tamaño en píxeles físicos de la imagen de una página entera (redondeado hacia
+    arriba, como hace MuPDF)."""
+    scale = scale_for_zoom(zoom) * device_pixel_ratio
+    return math.ceil(width_pt * scale - 1e-6), math.ceil(height_pt * scale - 1e-6)
+
+
+def zoom_for_pixels(width_pt: float, height_pt: float, max_pixels: float,
+                    device_pixel_ratio: float = 1.0) -> float:
+    """Zoom más alto con el que la imagen de la página tiene ``max_pixels`` como mucho."""
+    area = width_pt * height_pt
+    if area <= 0:
+        return MAX_ZOOM
+    return math.sqrt(max_pixels / area) / (scale_for_zoom(1.0) * device_pixel_ratio)
 
 
 def clamp_zoom(zoom: float) -> float:

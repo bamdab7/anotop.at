@@ -8,6 +8,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 - **Corregido:** si no se podía guardar (por ejemplo, porque otro programa tenía el PDF
   abierto), en algunos casos el programa dejaba cerrar sin avisar de que había cambios sin
   guardar, y las anotaciones se perdían. Ahora siempre avisa hasta que se guarda bien.
+- **Mejorado:** con mucho zoom el programa ya no se queda sin memoria ni se congela: solo
+  prepara la parte de la página que se ve.
 
 ## 1.2.3
 
