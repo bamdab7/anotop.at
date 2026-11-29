@@ -5,18 +5,7 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
-- **Nuevo:** ventana **Apariencia** (en el menú **⋯**): tema claro, oscuro o el de Windows, y
-  color de acento, a elegir entre trece (azul, índigo, morado, rosa, rojo, naranja, mostaza,
-  marrón, lima, verde, turquesa, cian y grafito). Los cambios se ven al momento.
-- **Mejorado:** los botones Abrir, Guardar como, Deshacer y Rehacer se ven en la barra de
-  arriba, sin tener que buscarlos en el menú **⋯**. Si sobran, se pueden ocultar con el clic
-  derecho sobre la barra.
-- **Corregido:** la miniatura de la página actual ya no se tiñe de azul en el panel lateral.
-
-- **Mejorado:** la búsqueda no distingue tildes: «cancion» encuentra «canción» y «CANCIÓN».
-  La ñ sí cuenta como letra distinta («nino» no encuentra «niño»). También encuentra
-  frases que continúan en la línea siguiente, y buscar de nuevo en el mismo documento es
-  más rápido.
+## 1.3.1
 
 - **Nuevo:** pestañas. Se pueden abrir varios PDF en la misma ventana y pasar de uno a otro
   sin perder la página ni el zoom de cada uno. Las pestañas se reordenan arrastrándolas y
@@ -28,13 +17,24 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 - **Nuevo:** los cuadros de texto se pueden agrandar o encoger arrastrando la esquina
   inferior derecha, y se puede elegir el tamaño de letra al crearlos, al editarlos o con el
   clic derecho.
+- **Nuevo:** ventana **Apariencia** (en el menú **⋯**): tema claro, oscuro o el de Windows, y
+  color de acento, a elegir entre trece (azul, índigo, morado, rosa, rojo, naranja, mostaza,
+  marrón, lima, verde, turquesa, cian y grafito). Los cambios se ven al momento.
 - **Nuevo:** la app recuerda el tamaño y la posición de la ventana, el ancho del panel
   lateral y la última carpeta usada. Al volver a abrir un documento, sigue por la página en
   la que se dejó.
+- **Mejorado:** la búsqueda no distingue tildes: «cancion» encuentra «canción» y «CANCIÓN».
+  La ñ sí cuenta como letra distinta («nino» no encuentra «niño»). También encuentra
+  frases que continúan en la línea siguiente, y buscar de nuevo en el mismo documento es
+  más rápido.
+- **Mejorado:** los botones Abrir, Guardar como, Deshacer y Rehacer se ven en la barra de
+  arriba, sin tener que buscarlos en el menú **⋯**. Si sobran, se pueden ocultar con el clic
+  derecho sobre la barra.
 - **Corregido:** en las diapositivas, pulsar «Ajustar a la página» cuando ya estaba activo lo
   desactivaba y parecía que el botón no hacía nada. Ahora vuelve a colocar la diapositiva
   entera. Si un ajuste no cambia nada (pasa con diapositivas en una ventana no muy ancha,
   donde los dos ajustes coinciden), un aviso lo explica.
+- **Corregido:** la miniatura de la página actual ya no se tiñe de azul en el panel lateral.
 
 ## 1.3.0
 
