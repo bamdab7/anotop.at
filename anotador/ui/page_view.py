@@ -482,11 +482,17 @@ class PageView(QAbstractScrollArea):
                                            self.verticalScrollBar().value())
 
     def _fit_zoom(self) -> float:
-        """Zoom del modo de ajuste actual. Manda la página más grande, para que quepan todas."""
+        """Zoom del modo de ajuste actual."""
+        return self.zoom_for_fit(self._fit)
+
+    def zoom_for_fit(self, mode: FitMode) -> float:
+        """Zoom que tendría ese ajuste. Manda la página más grande, para que quepan todas."""
+        if self._doc is None:
+            return self._zoom
         sizes = self._doc.page_sizes
         widest = max((w for w, _ in sizes), default=0.0)
         available_width = self.viewport().width() - 2 * MARGIN_PX
-        if self._fit == FitMode.PAGE:
+        if mode == FitMode.PAGE:
             tallest = max((h for _, h in sizes), default=0.0)
             return zoom_to_fit_page(widest, tallest, available_width,
                                     self.viewport().height() - 2 * MARGIN_PX)

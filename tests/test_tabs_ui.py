@@ -121,3 +121,30 @@ def test_slides_fit_the_page_without_changing_the_others(window, make_pdf, pdfs)
     window.open_file(pdfs[1])
     assert window.view.fit_mode == FitMode.NONE
     assert window.view.zoom == pytest.approx(1.5)
+
+
+def test_pressing_the_active_fit_keeps_it(window, make_pdf):
+    """Las diapositivas se abren con «Ajustar a la página» ya activo: volver a pulsarlo
+    no debe desactivarlo (antes parecía que el botón no hacía nada)."""
+    from anotador.ui.page_view import FitMode
+    window.open_file(make_pdf([(363, 272)] * 4, name="beamer.pdf"))
+    assert window.view.fit_mode == FitMode.PAGE
+    window.view.verticalScrollBar().setValue(150)  # a caballo entre dos diapositivas
+    window.act_fit_page.trigger()
+    assert window.view.fit_mode == FitMode.PAGE
+    assert window.act_fit_page.isChecked()
+    page = window.view.current_page
+    top = window.view._layout.rects[page].y
+    assert window.view.verticalScrollBar().value() == round(top - 12)  # entera otra vez
+
+
+def test_fit_that_changes_nothing_explains_why(window, make_pdf, monkeypatch):
+    from anotador.ui.page_view import FitMode
+    window.resize(700, 1000)  # estrecha y alta: manda el ancho en los dos ajustes
+    QApplication.processEvents()
+    window.open_file(make_pdf([(363, 272)] * 4, name="beamer.pdf"))
+    messages = []
+    monkeypatch.setattr(window, "notify", messages.append)
+    window.act_fit_width.trigger()
+    assert window.view.fit_mode == FitMode.WIDTH
+    assert messages == ["La página ya se ve entera y ocupa todo el ancho"]

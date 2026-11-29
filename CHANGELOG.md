@@ -18,6 +18,10 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 - **Nuevo:** la app recuerda el tamaño y la posición de la ventana, el ancho del panel
   lateral y la última carpeta usada. Al volver a abrir un documento, sigue por la página en
   la que se dejó.
+- **Corregido:** en las diapositivas, pulsar «Ajustar a la página» cuando ya estaba activo lo
+  desactivaba y parecía que el botón no hacía nada. Ahora vuelve a colocar la diapositiva
+  entera. Si un ajuste no cambia nada (pasa con diapositivas en una ventana no muy ancha,
+  donde los dos ajustes coinciden), un aviso lo explica.
 
 ## 1.3.0
 

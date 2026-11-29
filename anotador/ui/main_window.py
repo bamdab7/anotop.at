@@ -930,19 +930,41 @@ class MainWindow(QMainWindow):
     def _on_zoom_chosen(self, index: int) -> None:
         data = self.zoom_box.itemData(index)
         if isinstance(data, FitMode):
-            self.view.set_fit_mode(data)
+            self._apply_fit(data)
         else:
             self.view.set_zoom(data / 100)
         self._on_zoom_changed(self.view.zoom)  # el texto, siempre como porcentaje
         self.view.setFocus()
 
     def _set_fit_mode(self, mode: FitMode, enabled: bool) -> None:
-        """Al marcar «Ajustar…» se activa ese modo; al desmarcarlo, el zoom se queda fijo."""
+        """Botones «Ajustar…». Pulsar el que ya está activo no lo desactiva: lo vuelve a
+        aplicar (p. ej. recoloca la página si se había desplazado). El ajuste solo se
+        quita al cambiar el zoom a mano."""
         if enabled:
             if self.view.fit_mode != mode:
-                self.view.set_fit_mode(mode)
+                self._apply_fit(mode)
         elif self.view.fit_mode == mode:
-            self.view.set_fit_mode(FitMode.NONE)
+            self._show_fit_mode(mode)  # sigue marcado
+            self._apply_fit(mode)
+
+    def _apply_fit(self, mode: FitMode) -> None:
+        """Aplica un ajuste y, si no cambia nada de lo que se ve, avisa del porqué (pasa
+        con diapositivas: en una ventana no muy ancha, ajustar al ancho y a la página
+        dan el mismo zoom)."""
+        view = self.view
+        before = (round(view.zoom, 4), view.verticalScrollBar().value())
+        view.set_fit_mode(mode)
+        if self._doc is not None and before == (round(view.zoom, 4),
+                                                view.verticalScrollBar().value()):
+            self.notify("La página ya se ve entera y ocupa todo el ancho"
+                        if self._fits_both() else
+                        "La página ya ocupa todo el ancho" if mode == FitMode.WIDTH
+                        else "La página ya se ve entera")
+
+    def _fits_both(self) -> bool:
+        """¿Coinciden los dos ajustes? (la página cabe entera ocupando todo el ancho)."""
+        view = self.view
+        return abs(view.zoom_for_fit(FitMode.WIDTH) - view.zoom_for_fit(FitMode.PAGE)) < 1e-3
 
     def _on_fit_mode_changed(self, mode: FitMode) -> None:
         if not self._auto_fitting:  # lo ha elegido el usuario: así se abrirán los demás
