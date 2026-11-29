@@ -15,6 +15,9 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 - **Nuevo:** los cuadros de texto se pueden agrandar o encoger arrastrando la esquina
   inferior derecha, y se puede elegir el tamaño de letra al crearlos, al editarlos o con el
   clic derecho.
+- **Nuevo:** la app recuerda el tamaño y la posición de la ventana, el ancho del panel
+  lateral y la última carpeta usada. Al volver a abrir un documento, sigue por la página en
+  la que se dejó.
 
 ## 1.3.0
 

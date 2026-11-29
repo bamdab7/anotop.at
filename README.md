@@ -45,6 +45,8 @@ se modifica nunca.
   cambios sin guardar.
 - **Diseño claro u oscuro** según el tema de Windows, con barras de herramientas
   personalizables y lista de archivos recientes.
+- **Recuerda la sesión:** tamaño y posición de la ventana, ancho del panel lateral, última
+  carpeta usada y la página en la que se dejó cada documento.
 - **Integración con Windows:** abrir los PDF con doble clic desde el Explorador y
   actualizar la app con un clic desde el menú **⋯ › Buscar actualizaciones…**. La app
   solo se conecta a Internet al buscar actualizaciones.

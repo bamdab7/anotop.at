@@ -14,6 +14,7 @@ from anotador import APP_NAME, GITHUB_REPO, __version__
 from anotador.core.annotations import TEXT_BOX_FONT_SIZE, MarkupKind
 from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
+from anotador.core.positions import last_page, remember_page
 from anotador.core.recent import add_recent, recent_labels, remove_recent
 from anotador.core.tabs import find_open, tab_title
 from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_position,
@@ -42,6 +43,7 @@ SETTINGS_DIR_ENV = "ANOTADOR_SETTINGS_DIR"
 ZOOM_PRESETS = [50, 75, 100, 125, 150, 200, 300, 400]  # en %
 FIT_WIDTH_TEXT = "Ajustar al ancho"
 FIT_PAGE_TEXT = "Ajustar a la página"
+SIDE_PANEL_WIDTH = 200  # ancho del panel lateral la primera vez (px)
 
 
 class MainWindow(QMainWindow):
@@ -120,7 +122,7 @@ class MainWindow(QMainWindow):
         self.side_dock.setFeatures(QDockWidget.DockWidgetClosable)
         self.side_dock.setAllowedAreas(Qt.LeftDockWidgetArea)
         self.addDockWidget(Qt.LeftDockWidgetArea, self.side_dock)
-        self.resizeDocks([self.side_dock], [200], Qt.Horizontal)
+        self.resizeDocks([self.side_dock], [SIDE_PANEL_WIDTH], Qt.Horizontal)
         self.toast = Toast(self.view_stack)  # avisos breves sobre el documento
         self.setAcceptDrops(True)
         self.resize(1000, 800)
@@ -146,6 +148,7 @@ class MainWindow(QMainWindow):
         self.act_night.setChecked(self._settings.value("night_mode", False, type=bool))
         self._apply_toolbar_prefs(self._load_toolbar_prefs())
         self._rebuild_recent_menu()
+        self._restore_session()
         self._update_ui()
 
     @property
@@ -655,7 +658,7 @@ class MainWindow(QMainWindow):
         except DocumentError as exc:
             QMessageBox.warning(self, "No se pudo abrir el archivo", str(exc))
             return False
-        self._last_dir = str(doc.path.parent)
+        self._set_last_dir(doc.path.parent)
         self._remember_recent(doc.path)
 
         view = PageView(self)
@@ -670,6 +673,10 @@ class MainWindow(QMainWindow):
         self._show_document(view, doc)
         self._active_view = None
         self._on_tab_changed(index)  # el panel y el buscador, con el documento ya puesto
+        page = last_page(self._string_list("last_pages"), doc.path)
+        if 0 < page < doc.page_count:  # se sigue por donde se dejó
+            view.go_to_page(page)
+            self.notify(f"Sigues por la página {page + 1}")
         return True
 
     def _show_document(self, view: PageView, doc: PdfDocument) -> None:
@@ -734,6 +741,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _remove_tab(self, index: int) -> None:
+        self._remember_page(self._views[index])
         view = self._views.pop(index)
         self.tab_bar.removeTab(index)  # elige la pestaña que queda a la vista
         if not self._views:
@@ -757,13 +765,45 @@ class MainWindow(QMainWindow):
                                                      view.document.modified))
             self.tab_bar.setTabToolTip(index, str(view.document.path))
 
+    # ---- Recordar entre sesiones --------------------------------------------
+
+    def _restore_session(self) -> None:
+        """Tamaño y posición de la ventana, ancho del panel lateral y última carpeta."""
+        geometry = self._settings.value("window/geometry")
+        if geometry:
+            self.restoreGeometry(geometry)  # si la pantalla ya no está, Qt la recoloca
+        width = self._settings.value("window/side_panel_width", SIDE_PANEL_WIDTH, type=int)
+        self.resizeDocks([self.side_dock], [max(width, self.side_panel.minimumWidth())],
+                         Qt.Horizontal)
+        folder = self._settings.value("last_dir", "", type=str)
+        if folder and Path(folder).is_dir():
+            self._last_dir = folder
+
+    def _save_session(self) -> None:
+        self._settings.setValue("window/geometry", self.saveGeometry())
+        if self.side_dock.isVisible():
+            self._settings.setValue("window/side_panel_width", self.side_dock.width())
+
+    def _set_last_dir(self, folder) -> None:
+        self._last_dir = str(folder)
+        self._settings.setValue("last_dir", self._last_dir)
+
+    def _remember_page(self, view: PageView) -> None:
+        """Apunta la página en la que se queda el documento, para volver a ella."""
+        if view.document is not None:
+            self._settings.setValue("last_pages", remember_page(
+                self._string_list("last_pages"), view.document.path, view.current_page))
+
     # ---- Archivos recientes ------------------------------------------------
 
-    def _recent_files(self) -> list[str]:
-        value = self._settings.value("recent_files", [])
+    def _string_list(self, key: str) -> list[str]:
+        value = self._settings.value(key, [])
         if isinstance(value, str):  # el registro devuelve un texto si solo hay uno
             value = [value]
         return [str(p) for p in value or []]
+
+    def _recent_files(self) -> list[str]:
+        return self._string_list("recent_files")
 
     def _set_recent_files(self, paths: list[str]) -> None:
         self._settings.setValue("recent_files", paths)
@@ -835,6 +875,7 @@ class MainWindow(QMainWindow):
         if not self._closing_for_update and not self._confirm_discard_all():
             event.ignore()
             return
+        self._save_session()
         while self._views:
             self._remove_tab(len(self._views) - 1)
         super().closeEvent(event)
@@ -1175,7 +1216,7 @@ class MainWindow(QMainWindow):
         except DocumentError as exc:
             QMessageBox.warning(self, "No se pudo guardar", str(exc))
             return False
-        self._last_dir = str(self._doc.path.parent)
+        self._set_last_dir(self._doc.path.parent)
         self._remember_recent(self._doc.path)  # con «Guardar como», el archivo nuevo
         # Al guardar, los objetos del PDF pueden renumerarse: leemos de nuevo la lista.
         self.view.select_annotation(None)
