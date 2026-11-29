@@ -3,7 +3,8 @@
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
-                               QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QMenu, QSizePolicy, QTabBar, QToolButton, QVBoxLayout,
+                               QWidget)
 
 TOAST_MS = 2200  # lo que se ve un aviso antes de desvanecerse
 
@@ -138,3 +139,66 @@ class Toast(QLabel):
     def _on_fade_finished(self) -> None:
         if self._opacity.opacity() < 0.01:
             self.hide()
+
+
+class DocumentTabBar(QTabBar):
+    """Pestañas de los documentos abiertos (como en Foxit o en un navegador).
+
+    Se cierran con la ✕, con el botón central del ratón o desde el clic derecho, y se
+    reordenan arrastrándolas.
+    """
+
+    closeOthersRequested = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("documents")
+        self.setTabsClosable(True)
+        self.setMovable(True)
+        self.setDocumentMode(True)
+        self.setExpanding(False)
+        self.setUsesScrollButtons(True)
+        self.setElideMode(Qt.ElideMiddle)
+        self.setSelectionBehaviorOnRemove(QTabBar.SelectPreviousTab)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_menu)
+
+    def tabInserted(self, index: int) -> None:
+        """Una ✕ discreta, como el resto de iconos, en vez del botón de Windows."""
+        super().tabInserted(index)
+        from .icons import icon  # aquí: icons importa el tema, que no hace falta antes
+        button = QToolButton(self)
+        button.setObjectName("close_tab")
+        button.setIcon(icon("close"))
+        button.setText("✕")
+        button.setIconSize(QSize(10, 10))
+        button.setAutoRaise(True)
+        button.setToolTip("Cerrar (Ctrl+W)")
+        button.setCursor(Qt.ArrowCursor)
+        button.clicked.connect(lambda: self._close_from_button(button))
+        self.setTabButton(index, QTabBar.RightSide, button)
+
+    def _close_from_button(self, button) -> None:
+        for index in range(self.count()):
+            if self.tabButton(index, QTabBar.RightSide) is button:
+                self.tabCloseRequested.emit(index)
+                return
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MiddleButton:
+            index = self.tabAt(event.position().toPoint())
+            if index >= 0:
+                self.tabCloseRequested.emit(index)
+                return
+        super().mouseReleaseEvent(event)
+
+    def _show_menu(self, pos) -> None:
+        index = self.tabAt(pos)
+        if index < 0:
+            return
+        menu = QMenu(self)
+        menu.addAction("Cerrar", lambda: self.tabCloseRequested.emit(index))
+        others = menu.addAction("Cerrar las demás",
+                                lambda: self.closeOthersRequested.emit(index))
+        others.setEnabled(self.count() > 1)
+        menu.exec(self.mapToGlobal(pos))

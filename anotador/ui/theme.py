@@ -217,6 +217,19 @@ QMainWindow::separator {{ background: {c.separator}; width: 1px; height: 1px; }}
 /* Contenido: una línea fina lo separa de las barras, como en macOS */
 QWidget#central {{ border-top: 1px solid {c.separator}; }}
 QWidget#search_bar {{ background: {c.toolbar}; border-bottom: 1px solid {c.separator}; }}
+
+/* Pestañas de documentos: planas y redondeadas; la activa, del color de los campos */
+QWidget#tab_row {{ background: {c.toolbar}; border-bottom: 1px solid {c.separator}; }}
+QTabBar#documents {{ background: transparent; }}
+QTabBar#documents::tab {{ background: transparent; color: {c.secondary}; border: none;
+    border-radius: 6px; padding: 4px 6px 4px 10px; margin: 4px 2px; min-width: 70px;
+    max-width: 220px; }}
+QTabBar#documents::tab:hover:!selected {{ background: {c.hover}; }}
+QTabBar#documents::tab:selected {{ background: {c.base}; color: {c.text}; }}
+QTabBar#documents QToolButton {{ background: {c.toolbar}; border-radius: 4px; padding: 2px; }}
+QTabBar#documents QToolButton#close_tab {{ background: transparent; padding: 3px;
+    margin-left: 4px; }}
+QTabBar#documents QToolButton#close_tab:hover {{ background: {c.pressed}; }}
 """
 
 

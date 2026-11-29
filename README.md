@@ -34,6 +34,9 @@ se modifica nunca.
 - **Anotaciones:** resaltar, subrayar y tachar texto (también desde una mini barra que
   aparece al seleccionarlo), notas adhesivas, cuadros de texto y dibujo con lápiz y goma.
   Las notas y los cuadros se pueden mover, editar y borrar.
+- **Pestañas:** varios PDF abiertos en la misma ventana; cada uno conserva su página,
+  zoom y cambios. Las pestañas se reordenan arrastrándolas y se cierran con la ✕, con el
+  botón central del ratón o con Ctrl+W.
 - **Lista de anotaciones** en el panel lateral, para saltar a cualquiera de ellas.
 - **Deshacer y rehacer** cualquier cambio.
 - **El PDF solo se guarda cuando se pulsa Guardar**, y la app avisa al cerrar si quedan
@@ -56,6 +59,7 @@ Las novedades de cada versión están en **[CHANGELOG.md](CHANGELOG.md)**.
 | Acercar · Alejar · Tamaño real | Ctrl++ · Ctrl+− · Ctrl+0 |
 | Ajustar a la página · Ajustar al ancho | Ctrl+1 · Ctrl+2 |
 | Página anterior · siguiente | ← · → (también Ctrl+RePág · Ctrl+AvPág) |
+| Pestaña siguiente · anterior · cerrar | Ctrl+Tab · Ctrl+Mayús+Tab · Ctrl+W |
 | Mostrar u ocultar las herramientas de marcación | Ctrl+Mayús+A |
 | Panel lateral | F9 |
 | Modo noche | Ctrl+I |

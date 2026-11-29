@@ -5,6 +5,11 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** pestañas. Se pueden abrir varios PDF en la misma ventana y pasar de uno a otro
+  sin perder la página ni el zoom de cada uno. Las pestañas se reordenan arrastrándolas y
+  se cierran con la ✕, con el botón central del ratón o con Ctrl+W; Ctrl+Tab pasa a la
+  siguiente. Si un documento tiene cambios sin guardar, la app pregunta antes de cerrarlo.
+
 ## 1.3.0
 
 - **Corregido:** si no se podía guardar (por ejemplo, porque otro programa tenía el PDF

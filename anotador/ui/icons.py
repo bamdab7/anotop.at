@@ -25,6 +25,8 @@ GLYPHS = {
     "menu": "\ue700",
     "side_panel": "\ue8a0",
     "open": "\ue838",
+    "add": "\ue710",
+    "close": "\ue711",
     "save": "\ue74e",
     "save_as": "\ue792",
     "undo": "\ue7a7",

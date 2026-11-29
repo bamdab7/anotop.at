@@ -218,6 +218,18 @@ class PageView(QAbstractScrollArea):
     def fit_mode(self) -> FitMode:
         return self._fit
 
+    @property
+    def document(self) -> PdfDocument | None:
+        return self._doc
+
+    def release_hidden_images(self) -> None:
+        """Libera memoria al pasar a otra pestaña: solo se quedan las páginas que se
+        ven (sin las teselas de zoom alto), para que al volver se vean al instante."""
+        self._render_timer.stop()
+        visible = set(self._visible_pages())
+        for key in [k for k in self._cache if k[0] not in visible or k[1] is not PAGE_IMAGE]:
+            self._drop(key)
+
     def set_document(self, doc: PdfDocument | None) -> None:
         self._doc = doc
         self._search = None

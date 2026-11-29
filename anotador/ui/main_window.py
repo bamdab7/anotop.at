@@ -1,19 +1,21 @@
 """Ventana principal."""
 
 import os
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QIntValidator, QKeySequence
 from PySide6.QtWidgets import (QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
-                               QLineEdit, QMainWindow, QMenu, QMessageBox, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from anotador import APP_NAME, GITHUB_REPO, __version__
 from anotador.core.annotations import MarkupKind
 from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.recent import add_recent, recent_labels, remove_recent
+from anotador.core.tabs import find_open, tab_title
 from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_position,
                                           hidden_items)
 
@@ -28,7 +30,7 @@ from .toolbars import CustomizeDialog, ToolBar, ToolbarPrefs
 from .update_dialog import UpdateDialog
 from .windows_dialog import DoubleClickDialog
 from . import theme
-from .widgets import Pill, SegmentedControl, TitleBlock, Toast
+from .widgets import DocumentTabBar, Pill, SegmentedControl, TitleBlock, Toast
 
 # Dónde se guardan las preferencias (registro de Windows). Son los nombres que tenía la
 # app antes de llamarse Anotop.at: no los cambies o se perderán las preferencias.
@@ -45,15 +47,43 @@ FIT_PAGE_TEXT = "Ajustar a la página"
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self._doc: PdfDocument | None = None
         self._last_dir = str(Path.home())
-        # Ajuste que había antes de que la app pusiera «Ajustar a la página» por su cuenta
-        # (al abrir diapositivas): (modo, zoom), o None si el ajuste lo eligió el usuario.
-        self._fit_before_auto: tuple[FitMode, float] | None = None
+        # Ajuste con el que se abren los documentos nuevos: el último que eligió el
+        # usuario (modo, zoom). Las diapositivas se abren siempre con «Ajustar a la página».
+        self._preferred_fit: tuple[FitMode, float] = (FitMode.NONE, 1.0)
         self._auto_fitting = False
         self._closing_for_update = False  # al actualizar ya se preguntó por los cambios
 
-        self.view = PageView(self)
+        # Una vista por documento abierto (una por pestaña), en el mismo orden que las
+        # pestañas. Así cada una conserva su página, zoom y selección. Sin documentos
+        # se ve ``_empty_view``, que solo muestra «Abre un PDF…».
+        self._views: list[PageView] = []
+        self._active_view: PageView | None = None
+        self._empty_view = PageView(self)
+        self.view_stack = QStackedWidget(self)
+        self.view_stack.addWidget(self._empty_view)
+
+        self.tab_bar = DocumentTabBar(self)
+        self.tab_bar.currentChanged.connect(self._on_tab_changed)
+        self.tab_bar.tabCloseRequested.connect(self.close_tab)
+        self.tab_bar.closeOthersRequested.connect(self._close_other_tabs)
+        self.tab_bar.tabMoved.connect(self._on_tab_moved)
+        self.tab_row = QWidget(self)
+        self.tab_row.setObjectName("tab_row")
+        self.tab_row.setAttribute(Qt.WA_StyledBackground)
+        tab_layout = QHBoxLayout(self.tab_row)
+        tab_layout.setContentsMargins(6, 0, 6, 0)
+        tab_layout.setSpacing(2)
+        tab_layout.addWidget(self.tab_bar, 1)
+        self.new_tab_button = QToolButton(self.tab_row)
+        self.new_tab_button.setAutoRaise(True)
+        self.new_tab_button.setIcon(icon("add"))
+        self.new_tab_button.setText("+")
+        self.new_tab_button.setToolTip("Abrir otro PDF en una pestaña nueva (Ctrl+O)")
+        self.new_tab_button.clicked.connect(self.open_dialog)
+        tab_layout.addWidget(self.new_tab_button)
+        self.tab_row.hide()
+
         self.search_bar = SearchBar(self)
         self.search_bar.hide()
         self.search_bar.current_page_getter = lambda: self.view.current_page
@@ -63,8 +93,9 @@ class MainWindow(QMainWindow):
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
         central_layout.setSpacing(0)
+        central_layout.addWidget(self.tab_row)
         central_layout.addWidget(self.search_bar)
-        central_layout.addWidget(self.view)
+        central_layout.addWidget(self.view_stack)
         self.setCentralWidget(central)
 
         self.side_panel = SidePanel(self)
@@ -90,7 +121,7 @@ class MainWindow(QMainWindow):
         self.side_dock.setAllowedAreas(Qt.LeftDockWidgetArea)
         self.addDockWidget(Qt.LeftDockWidgetArea, self.side_dock)
         self.resizeDocks([self.side_dock], [200], Qt.Horizontal)
-        self.toast = Toast(self.view)  # avisos breves sobre el documento
+        self.toast = Toast(self.view_stack)  # avisos breves sobre el documento
         self.setAcceptDrops(True)
         self.resize(1000, 800)
 
@@ -98,41 +129,75 @@ class MainWindow(QMainWindow):
         self._create_menus()
         self._create_toolbars()
 
-        self.view.currentPageChanged.connect(self._on_page_changed)
-        self.view.zoomChanged.connect(self._on_zoom_changed)
-        self.view.fitModeChanged.connect(self._on_fit_mode_changed)
-        self.view.currentPageChanged.connect(self.side_panel.set_current_page)
+        # Las barras, el panel lateral y el buscador son de la ventana y trabajan
+        # siempre con la vista de la pestaña activa (``self.view``).
         self.side_panel.pageRequested.connect(self._on_page_requested)
-        self.search_bar.resultsChanged.connect(self.view.set_search_results)
-        self.search_bar.hitSelected.connect(self.view.show_hit)
-        self.search_bar.closed.connect(self.view.setFocus)
-        self.view.selectionChanged.connect(self.annotate_bar.set_has_selection)
-        self.view.set_selection_bar(SelectionBar(
-            [*self.annotate_bar.markup_actions.values(), self.act_copy]))
-        self.view.selectionChanged.connect(self.act_copy.setEnabled)
+        self.search_bar.resultsChanged.connect(lambda r: self.view.set_search_results(r))
+        self.search_bar.hitSelected.connect(lambda hit: self.view.show_hit(hit))
+        self.search_bar.closed.connect(lambda: self.view.setFocus())
         self.annotate_bar.markupRequested.connect(self._add_markup)
         self.annotate_bar.toolSelected.connect(self._on_tool_selected)
-        self.view.toolChanged.connect(self.annotate_bar.set_tool)
-        self.view.noteRequested.connect(self._create_note)
-        self.view.textBoxRequested.connect(self._create_text_box)
-        self.view.moveRequested.connect(self._move_annotation)
-        self.view.editRequested.connect(self._edit_annotation)
-        self.view.deleteRequested.connect(self._delete_annotation)
-        self.view.inkRequested.connect(self._create_ink)
-        self.view.eraseRequested.connect(self._erase_ink)
-        self.view.eraseStarted.connect(self._begin_erase)
-        self.view.eraseFinished.connect(self._end_erase)
-        self.annotate_bar.penChanged.connect(self.view.set_pen)
-        self.view.set_pen(self.annotate_bar.color, self.annotate_bar.pen_width)
-        self.view.annotationSelected.connect(self.side_panel.select_annotation)
+        self.annotate_bar.penChanged.connect(self._set_pen)
         self.side_panel.annotationActivated.connect(self._show_annotation)
         self.side_panel.annotationDeleteRequested.connect(self._delete_annotation)
 
         self._settings = self._open_settings()
+        self._setup_view(self._empty_view)
         self.act_night.setChecked(self._settings.value("night_mode", False, type=bool))
         self._apply_toolbar_prefs(self._load_toolbar_prefs())
         self._rebuild_recent_menu()
         self._update_ui()
+
+    @property
+    def view(self) -> PageView:
+        """Vista del documento de la pestaña activa (o la vacía si no hay ninguno)."""
+        index = self.tab_bar.currentIndex()
+        return self._views[index] if 0 <= index < len(self._views) else self._empty_view
+
+    @property
+    def _doc(self) -> PdfDocument | None:
+        return self.view.document
+
+    @property
+    def documents(self) -> list[PdfDocument]:
+        """Documentos abiertos, en el orden de las pestañas."""
+        return [view.document for view in self._views]
+
+    def _setup_view(self, view: PageView) -> None:
+        """Conecta una vista nueva con la ventana. Sus avisos solo cuentan mientras su
+        pestaña está activa (las demás no se ven, pero pueden avisar al cambiar de tamaño)."""
+        for signal, slot in (
+                (view.currentPageChanged, self._on_page_changed),
+                (view.currentPageChanged, self.side_panel.set_current_page),
+                (view.zoomChanged, self._on_zoom_changed),
+                (view.zoomChanged, self._remember_zoom),
+                (view.fitModeChanged, self._on_fit_mode_changed),
+                (view.selectionChanged, self.annotate_bar.set_has_selection),
+                (view.selectionChanged, self.act_copy.setEnabled),
+                (view.toolChanged, self.annotate_bar.set_tool),
+                (view.annotationSelected, self.side_panel.select_annotation),
+                (view.noteRequested, self._create_note),
+                (view.textBoxRequested, self._create_text_box),
+                (view.moveRequested, self._move_annotation),
+                (view.editRequested, self._edit_annotation),
+                (view.deleteRequested, self._delete_annotation),
+                (view.inkRequested, self._create_ink),
+                (view.eraseRequested, self._erase_ink),
+                (view.eraseStarted, self._begin_erase),
+                (view.eraseFinished, self._end_erase)):
+            signal.connect(partial(self._if_active, view, slot))
+        view.set_selection_bar(SelectionBar(
+            [*self.annotate_bar.markup_actions.values(), self.act_copy]))
+        view.set_pen(self.annotate_bar.color, self.annotate_bar.pen_width)
+        view.set_night_mode(self.act_night.isChecked())
+
+    def _if_active(self, view: PageView, slot, *args) -> None:
+        if view is self.view:
+            slot(*args)
+
+    def _set_pen(self, color, width: float) -> None:
+        for view in (self._empty_view, *self._views):
+            view.set_pen(color, width)
 
     @staticmethod
     def _open_settings() -> QSettings:
@@ -165,7 +230,7 @@ class MainWindow(QMainWindow):
         self.act_copy = QAction("&Copiar", self)
         self.act_copy.setShortcut(QKeySequence.Copy)
         self.act_copy.setShortcutContext(Qt.WidgetShortcut)  # Ctrl+C lo gestiona la vista
-        self.act_copy.triggered.connect(self.view.copy_selection)
+        self.act_copy.triggered.connect(lambda: self.view.copy_selection())
 
         self.act_undo = QAction("&Deshacer", self)
         self.act_undo.setShortcut(QKeySequence.Undo)
@@ -181,6 +246,19 @@ class MainWindow(QMainWindow):
         self.act_night.setToolTip("Página oscura y texto claro (Ctrl+I). No cambia el PDF.")
         self.act_night.toggled.connect(self._set_night_mode)
 
+        self.act_close_tab = QAction("&Cerrar pestaña", self)
+        self.act_close_tab.setShortcuts([QKeySequence("Ctrl+W"), QKeySequence("Ctrl+F4")])
+        self.act_close_tab.setToolTip("Cerrar el documento de esta pestaña (Ctrl+W)")
+        self.act_close_tab.triggered.connect(lambda: self.close_tab(self.tab_bar.currentIndex()))
+
+        self.act_next_tab = QAction("Pestaña siguiente", self)
+        self.act_next_tab.setShortcut(QKeySequence("Ctrl+Tab"))
+        self.act_next_tab.triggered.connect(lambda: self._cycle_tab(1))
+
+        self.act_previous_tab = QAction("Pestaña anterior", self)
+        self.act_previous_tab.setShortcut(QKeySequence("Ctrl+Shift+Tab"))
+        self.act_previous_tab.triggered.connect(lambda: self._cycle_tab(-1))
+
         self.act_quit = QAction("&Salir", self)
         self.act_quit.setShortcut(QKeySequence("Ctrl+Q"))
         self.act_quit.triggered.connect(self.close)
@@ -188,12 +266,12 @@ class MainWindow(QMainWindow):
         self.act_zoom_in = QAction("Acercar", self)
         self.act_zoom_in.setShortcuts([QKeySequence.ZoomIn, QKeySequence("Ctrl+=")])
         self.act_zoom_in.setToolTip("Acercar (Ctrl++)")
-        self.act_zoom_in.triggered.connect(self.view.zoom_in)
+        self.act_zoom_in.triggered.connect(lambda: self.view.zoom_in())
 
         self.act_zoom_out = QAction("Alejar", self)
         self.act_zoom_out.setShortcut(QKeySequence.ZoomOut)
         self.act_zoom_out.setToolTip("Alejar (Ctrl+-)")
-        self.act_zoom_out.triggered.connect(self.view.zoom_out)
+        self.act_zoom_out.triggered.connect(lambda: self.view.zoom_out())
 
         self.act_actual_size = QAction("Tamaño real (100 %)", self)
         self.act_actual_size.setShortcut(QKeySequence("Ctrl+0"))
@@ -289,6 +367,7 @@ class MainWindow(QMainWindow):
         self.recent_menu = file_menu.addMenu("Abrir &reciente")
         file_menu.addAction(self.act_save)
         file_menu.addAction(self.act_save_as)
+        file_menu.addAction(self.act_close_tab)
         file_menu.addSeparator()
         file_menu.addAction(self.act_double_click)
         file_menu.addSeparator()
@@ -311,6 +390,8 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         view_menu.addAction(self.act_previous_page)
         view_menu.addAction(self.act_next_page)
+        view_menu.addAction(self.act_previous_tab)
+        view_menu.addAction(self.act_next_tab)
         view_menu.addSeparator()
         view_menu.addAction(self.act_zoom_in)
         view_menu.addAction(self.act_zoom_out)
@@ -421,7 +502,8 @@ class MainWindow(QMainWindow):
             self.act_redo, self.act_find, self.act_find_next, self.act_find_previous,
             self.act_side_panel, self.act_zoom_in, self.act_zoom_out, self.act_actual_size,
             self.act_fit_width, self.act_fit_page, self.act_night, self.act_previous_page,
-            self.act_next_page, self.act_menu_bar, self.act_markup, *self.annotate_bar.all_actions()])
+            self.act_next_page, self.act_menu_bar, self.act_markup, self.act_close_tab,
+            self.act_next_tab, self.act_previous_tab, *self.annotate_bar.all_actions()])
 
     # ---- Personalizar las barras -------------------------------------------
 
@@ -489,7 +571,7 @@ class MainWindow(QMainWindow):
         DoubleClickDialog(self).exec()
 
     def show_update_dialog(self) -> None:
-        UpdateDialog(self, before_install=self._confirm_discard_changes,
+        UpdateDialog(self, before_install=self._confirm_discard_all,
                      quit_app=self._quit_for_update).exec()
 
     def _quit_for_update(self) -> None:
@@ -558,45 +640,118 @@ class MainWindow(QMainWindow):
             self.open_file(path)
 
     def open_file(self, path) -> bool:
-        if not self._confirm_discard_changes():
-            return False
+        """Abre el PDF en una pestaña nueva, junto a la actual. Si ya estaba abierto,
+        va a su pestaña. Devuelve True si el documento queda a la vista."""
+        index = find_open([doc.path for doc in self.documents], path)
+        if index is not None:
+            self.tab_bar.setCurrentIndex(index)
+            return True
         try:
             doc = PdfDocument(path)
         except DocumentError as exc:
             QMessageBox.warning(self, "No se pudo abrir el archivo", str(exc))
             return False
-        self._close_document()
-        self._doc = doc
         self._last_dir = str(doc.path.parent)
         self._remember_recent(doc.path)
-        self.view.set_document(doc)
-        self._auto_fit(doc)
-        self.side_panel.set_document(doc)
-        self.search_bar.set_document(doc)
-        self._update_ui()
+
+        view = PageView(self)
+        self._setup_view(view)
+        self.view_stack.addWidget(view)
+        index = self.tab_bar.currentIndex() + 1  # a la derecha de la actual
+        self._views.insert(index, view)
+        self.tab_bar.insertTab(index, tab_title(doc.path, False))
+        self.tab_bar.setTabToolTip(index, str(doc.path))
+        self.tab_row.show()
+        self.tab_bar.setCurrentIndex(index)  # ya visible: así el ajuste conoce su tamaño
+        self._show_document(view, doc)
+        self._active_view = None
+        self._on_tab_changed(index)  # el panel y el buscador, con el documento ya puesto
         return True
 
-    def _auto_fit(self, doc: PdfDocument) -> None:
-        """Las diapositivas (páginas apaisadas) se abren con «Ajustar a la página».
-
-        Si luego se abre un documento normal y el usuario no ha tocado el ajuste,
-        se vuelve al que tenía antes.
-        """
+    def _show_document(self, view: PageView, doc: PdfDocument) -> None:
+        """Pone el documento en su vista. Las diapositivas (páginas apaisadas) se abren
+        con «Ajustar a la página»; el resto, con el último ajuste que eligió el usuario."""
         self._auto_fitting = True
         try:
+            view.set_document(doc)  # antes que el zoom: sin documento, la vista lo ignora
+            mode, zoom = self._preferred_fit
             if is_landscape(doc.page_sizes):
-                if self.view.fit_mode != FitMode.PAGE:
-                    self._fit_before_auto = (self.view.fit_mode, self.view.zoom)
-                    self.view.set_fit_mode(FitMode.PAGE)
-            elif self._fit_before_auto is not None:
-                mode, zoom = self._fit_before_auto
-                self._fit_before_auto = None
-                if mode == FitMode.NONE:
-                    self.view.set_zoom(zoom)
-                else:
-                    self.view.set_fit_mode(mode)
+                mode = FitMode.PAGE
+            if mode == FitMode.NONE:
+                view.set_zoom(zoom)
+            else:
+                view.set_fit_mode(mode)
         finally:
             self._auto_fitting = False
+
+    # ---- Pestañas ------------------------------------------------------------
+
+    def _on_tab_changed(self, index: int) -> None:
+        """Al cambiar de pestaña, el panel lateral, el buscador y las barras pasan a
+        trabajar con el documento de la nueva."""
+        view = self.view
+        if view is self._active_view:
+            return  # p. ej. al cerrar otra pestaña solo cambia la posición
+        previous, self._active_view = self._active_view, view
+        if previous is not None and previous is not view and previous in self._views:
+            previous.set_search_results(None)
+            previous.release_hidden_images()
+        self.view_stack.setCurrentWidget(view)
+        self.tab_row.setVisible(bool(self._views))
+        doc = view.document
+        self.side_panel.set_document(doc)
+        self.side_panel.set_current_page(view.current_page)
+        self.side_panel.select_annotation(view.selected_annotation)
+        self.search_bar.set_document(doc)
+        self.annotate_bar.set_tool(view.tool)
+        self._show_fit_mode(view.fit_mode)
+        self._update_ui()
+        view.setFocus()
+
+    def _on_tab_moved(self, source: int, target: int) -> None:
+        self._views.insert(target, self._views.pop(source))
+
+    def _cycle_tab(self, step: int) -> None:
+        count = self.tab_bar.count()
+        if count > 1:
+            self.tab_bar.setCurrentIndex((self.tab_bar.currentIndex() + step) % count)
+
+    def close_tab(self, index: int) -> bool:
+        """Cierra el documento de esa pestaña; si tiene cambios, pregunta antes.
+        Devuelve False si el usuario cancela."""
+        if not 0 <= index < len(self._views):
+            return True
+        view = self._views[index]
+        if view.document.modified:
+            self.tab_bar.setCurrentIndex(index)  # que se vea de qué documento se habla
+            if not self._confirm_discard_changes():
+                return False
+        self._remove_tab(index)
+        return True
+
+    def _remove_tab(self, index: int) -> None:
+        view = self._views.pop(index)
+        self.tab_bar.removeTab(index)  # elige la pestaña que queda a la vista
+        if not self._views:
+            self._on_tab_changed(-1)
+        doc = view.document
+        view.set_document(None)
+        self.view_stack.removeWidget(view)
+        view.deleteLater()
+        doc.close()
+
+    def _close_other_tabs(self, keep: int) -> None:
+        kept = self._views[keep]
+        for view in [v for v in self._views if v is not kept]:
+            if not self.close_tab(self._views.index(view)):
+                break  # ha cancelado: no seguimos cerrando
+
+    def _update_tab_title(self, view: PageView) -> None:
+        if view in self._views and view.document is not None:
+            index = self._views.index(view)
+            self.tab_bar.setTabText(index, tab_title(view.document.path,
+                                                     view.document.modified))
+            self.tab_bar.setTabToolTip(index, str(view.document.path))
 
     # ---- Archivos recientes ------------------------------------------------
 
@@ -640,42 +795,44 @@ class MainWindow(QMainWindow):
             return
         self.open_file(path)
 
-    def _close_document(self) -> None:
-        if self._doc is not None:
-            self.view.set_document(None)
-            self.side_panel.set_document(None)
-            self.search_bar.set_document(None)
-            self._doc.close()
-            self._doc = None
-
     @staticmethod
-    def _pdf_from_mime(mime) -> str | None:
+    def _pdfs_from_mime(mime) -> list[str]:
         if not mime.hasUrls():
-            return None
-        for url in mime.urls():
-            if url.isLocalFile() and url.toLocalFile().lower().endswith(".pdf"):
-                return url.toLocalFile()
-        return None
+            return []
+        return [url.toLocalFile() for url in mime.urls()
+                if url.isLocalFile() and url.toLocalFile().lower().endswith(".pdf")]
 
     def dragEnterEvent(self, event) -> None:
-        if self._pdf_from_mime(event.mimeData()):
+        if self._pdfs_from_mime(event.mimeData()):
             event.acceptProposedAction()
 
     def dragMoveEvent(self, event) -> None:
-        if self._pdf_from_mime(event.mimeData()):
+        if self._pdfs_from_mime(event.mimeData()):
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
-        path = self._pdf_from_mime(event.mimeData())
-        if path:
+        paths = self._pdfs_from_mime(event.mimeData())
+        if paths:
             event.acceptProposedAction()
-            self.open_file(path)
+            for path in paths:  # cada uno en su pestaña
+                self.open_file(path)
+
+    def _confirm_discard_all(self) -> bool:
+        """Pregunta por cada documento con cambios sin guardar (mostrándolo antes).
+        Devuelve True si se puede cerrar todo."""
+        for view in list(self._views):
+            if view.document.modified:
+                self.tab_bar.setCurrentIndex(self._views.index(view))
+                if not self._confirm_discard_changes():
+                    return False
+        return True
 
     def closeEvent(self, event) -> None:
-        if not self._closing_for_update and not self._confirm_discard_changes():
+        if not self._closing_for_update and not self._confirm_discard_all():
             event.ignore()
             return
-        self._close_document()
+        while self._views:
+            self._remove_tab(len(self._views) - 1)
         super().closeEvent(event)
 
     # ---- Página actual y zoom ---------------------------------------------
@@ -686,8 +843,10 @@ class MainWindow(QMainWindow):
                      self.act_fit_width, self.act_fit_page, self.page_edit, self.zoom_box,
                      self.act_find,
                      self.act_find_next, self.act_find_previous, self.act_save_as,
-                     self.annotate_bar):
+                     self.act_close_tab, self.annotate_bar):
             item.setEnabled(has_doc)
+        for action in (self.act_next_tab, self.act_previous_tab):
+            action.setEnabled(len(self._views) > 1)
         self.act_copy.setEnabled(self.view.selection is not None)
         self.annotate_bar.set_has_selection(self.view.selection is not None)
         if not has_doc:
@@ -741,8 +900,16 @@ class MainWindow(QMainWindow):
             self.view.set_fit_mode(FitMode.NONE)
 
     def _on_fit_mode_changed(self, mode: FitMode) -> None:
-        if not self._auto_fitting:
-            self._fit_before_auto = None  # el usuario ha elegido: se respeta su ajuste
+        if not self._auto_fitting:  # lo ha elegido el usuario: así se abrirán los demás
+            self._preferred_fit = (mode, self.view.zoom)
+        self._show_fit_mode(mode)
+
+    def _remember_zoom(self, zoom: float) -> None:
+        """Un zoom fijo elegido por el usuario es también el de los documentos nuevos."""
+        if not self._auto_fitting and self.view.fit_mode == FitMode.NONE:
+            self._preferred_fit = (FitMode.NONE, zoom)
+
+    def _show_fit_mode(self, mode: FitMode) -> None:
         self.act_fit_width.setChecked(mode == FitMode.WIDTH)
         self.act_fit_page.setChecked(mode == FitMode.PAGE)
 
@@ -911,7 +1078,8 @@ class MainWindow(QMainWindow):
     # ---- Modo noche --------------------------------------------------------
 
     def _set_night_mode(self, night: bool) -> None:
-        self.view.set_night_mode(night)
+        for view in (self._empty_view, *self._views):
+            view.set_night_mode(night)
         self.side_panel.set_night_mode(night)
         self._settings.setValue("night_mode", night)  # se recuerda para la próxima vez
 
@@ -926,6 +1094,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(title)
         self.setWindowModified(modified)
         self._update_title()
+        self._update_tab_title(self.view)
 
     def save(self) -> bool:
         """Guarda en el archivo actual. Devuelve False si no se pudo."""
@@ -942,6 +1111,13 @@ class MainWindow(QMainWindow):
             return False
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
+        other = find_open([doc.path for doc in self.documents], path)
+        if other is not None and self._views[other] is not self.view:
+            QMessageBox.warning(
+                self, "No se pudo guardar",
+                f"«{Path(path).name}» está abierto en otra pestaña. Ciérralo antes de "
+                "guardar encima o elige otro nombre.")
+            return False
         return self._save_to(path)
 
     def _save_to(self, path) -> bool:

@@ -1,10 +1,11 @@
 """Punto de entrada de Anotop.at.
 
-    Anotop.at.exe [archivo.pdf] [--screenshot captura.png]
+    Anotop.at.exe [archivo.pdf …] [--screenshot captura.png]
 
 Windows llama así al .exe al hacer doble clic en un PDF: ``"Anotop.at.exe" "C:\\…\\x.pdf"``.
 ``--screenshot`` sirve para comprobar el .exe sin mirar la pantalla: abre el PDF,
-espera a que se dibuje, guarda una captura de la ventana y se cierra.
+espera a que se dibuje, guarda una captura de la ventana y se cierra. Con varios PDF,
+cada uno se abre en su pestaña.
 """
 
 import sys
@@ -22,16 +23,16 @@ APP_USER_MODEL_ID = "AnotadorPDF.App"  # interno: no cambia con el nombre de la 
 SCREENSHOT_DELAY_MS = 2500
 
 
-def parse_args(args: list[str]) -> tuple[str | None, str | None]:
-    """(PDF que abrir, ruta de la captura). Los argumentos desconocidos se ignoran."""
-    pdf = screenshot = None
+def parse_args(args: list[str]) -> tuple[list[str], str | None]:
+    """(PDFs que abrir, ruta de la captura). Los argumentos desconocidos se ignoran."""
+    pdfs, screenshot = [], None
     rest = iter(args)
     for arg in rest:
         if arg == "--screenshot":
             screenshot = next(rest, None)
-        elif not arg.startswith("--") and pdf is None:
-            pdf = arg
-    return pdf, screenshot
+        elif not arg.startswith("--"):
+            pdfs.append(arg)
+    return pdfs, screenshot
 
 
 def set_taskbar_identity() -> None:
@@ -46,7 +47,7 @@ def set_taskbar_identity() -> None:
 
 
 def main() -> int:
-    pdf, screenshot = parse_args(sys.argv[1:])
+    pdfs, screenshot = parse_args(sys.argv[1:])
     set_taskbar_identity()
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
@@ -55,12 +56,12 @@ def main() -> int:
     install_altgr_guard(app)  # AltGr+E escribe «€» en los campos en vez de activar la goma
     window = MainWindow()
     window.show()
-    opened = window.open_file(pdf) if pdf else False
+    opened = all([window.open_file(pdf) for pdf in pdfs])
 
     if screenshot:
         def capture():
             ok = window.grab().save(screenshot)
-            app.exit(0 if ok and (opened or not pdf) else 1)
+            app.exit(0 if ok and opened else 1)
         QTimer.singleShot(SCREENSHOT_DELAY_MS, capture)
     return app.exec()
 
