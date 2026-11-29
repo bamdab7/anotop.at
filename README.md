@@ -26,8 +26,8 @@ se modifica nunca.
 ## Funciones
 
 - **Lectura:** scroll continuo, zoom (también ajustado al ancho o a la página entera,
-  útil para diapositivas), miniaturas, índice del documento, búsqueda con
-  contador de resultados («3 de 12») y modo noche, que oscurece la página sin alterar los
+  útil para diapositivas), miniaturas, índice del documento, búsqueda sin
+  distinguir mayúsculas ni tildes, con contador de resultados («3 de 12») y modo noche, que oscurece la página sin alterar los
   colores de los resaltados. El modo noche solo cambia cómo se ve el documento en la app:
   el archivo PDF no se modifica y se sigue viendo con sus colores originales en otros
   lectores.

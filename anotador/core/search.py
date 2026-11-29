@@ -4,7 +4,68 @@ Las coincidencias se guardan en orden de documento (página y posición). La
 búsqueda se puede ir alimentando página a página con ``add`` mientras avanza.
 """
 
+import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
+
+# Letras que no se igualan a su versión sin tilde: en español la ñ es otra letra
+# («año» no es «ano»).
+_KEEP = {"ñ"}
+
+
+def fold(text: str) -> str:
+    """Forma de comparar al buscar: sin mayúsculas ni tildes ni diéresis («Canción» →
+    «cancion»), con las ligaduras separadas («ﬁ» → «fi»). La ñ se conserva."""
+    return "".join(_fold_char(char) for char in text.casefold())
+
+
+@lru_cache(maxsize=4096)  # un texto repite pocas letras distintas: se calculan una vez
+def _fold_char(char: str) -> str:
+    if char in _KEEP:
+        return char
+    return "".join(part for part in unicodedata.normalize("NFKD", char)
+                   if not unicodedata.combining(part))
+
+
+def _folded_with_origin(chars: list[str]) -> tuple[str, list[int]]:
+    """Texto de ``chars`` preparado con ``fold`` y, para cada carácter resultante, el
+    índice del carácter original. Los espacios seguidos cuentan como uno."""
+    text, origin = [], []
+    for i, char in enumerate(chars):
+        for part in fold(char):
+            if part.isspace():
+                if not text or text[-1] == " ":
+                    continue
+                part = " "
+            text.append(part)
+            origin.append(i)
+    return "".join(text), origin
+
+
+class FoldedText:
+    """Texto de una página preparado para buscar en él muchas veces (se prepara una vez)."""
+
+    def __init__(self, chars: list[str]):
+        self._text, self._origin = _folded_with_origin(chars)
+
+    def find(self, query: str) -> list[tuple[int, int]]:
+        """Dónde aparece ``query``, sin distinguir mayúsculas ni tildes. Devuelve pares
+        (primero, último + 1) de índices del texto original, en orden y sin solaparse."""
+        needle = " ".join(fold(query).split())
+        if not needle:
+            return []
+        text, origin = self._text, self._origin
+        matches, start = [], 0
+        while (found := text.find(needle, start)) >= 0:
+            end = found + len(needle)
+            matches.append((origin[found], origin[end - 1] + 1))
+            start = end
+        return matches
+
+
+def find_matches(chars: list[str], query: str) -> list[tuple[int, int]]:
+    """Como ``FoldedText(chars).find(query)``, para buscar una sola vez."""
+    return FoldedText(chars).find(query)
 
 
 @dataclass(frozen=True)

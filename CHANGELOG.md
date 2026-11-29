@@ -5,6 +5,11 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Mejorado:** la búsqueda no distingue tildes: «cancion» encuentra «canción» y «CANCIÓN».
+  La ñ sí cuenta como letra distinta («nino» no encuentra «niño»). También encuentra
+  frases que continúan en la línea siguiente, y buscar de nuevo en el mismo documento es
+  más rápido.
+
 - **Nuevo:** pestañas. Se pueden abrir varios PDF en la misma ventana y pasar de uno a otro
   sin perder la página ni el zoom de cada uno. Las pestañas se reordenan arrastrándolas y
   se cierran con la ✕, con el botón central del ratón o con Ctrl+W; Ctrl+Tab pasa a la

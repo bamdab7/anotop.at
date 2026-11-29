@@ -103,3 +103,60 @@ def test_status_text_while_searching_and_empty():
     assert empty.status_text() == "Sin resultados"
     assert empty.next() is None and empty.current == -1
     assert SearchResults("").status_text() == ""
+
+
+# ---- Sin distinguir tildes
+
+from anotador.core.search import find_matches, fold  # noqa: E402
+
+
+def test_fold_removes_case_and_accents_but_keeps_enye():
+    assert fold("Canción PINGÜINO Ñandú") == "cancion pinguino ñandu"
+    assert fold("oﬁcina") == "oficina"  # ligadura «ﬁ»
+
+
+def test_find_matches_returns_original_positions():
+    chars = list("Una canción, otra CANCION")
+    assert find_matches(chars, "canción") == [(4, 11), (18, 25)]
+    assert find_matches(chars, "cancion") == find_matches(chars, "CANCIÓN")
+    assert find_matches(list("el niño"), "nino") == []
+    assert find_matches(list("a  b"), "a b") == [(0, 4)]  # espacios seguidos = uno
+    assert find_matches(chars, "   ") == []
+
+
+@pytest.fixture
+def accents_pdf(tmp_path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=300, height=400)
+    page.insert_text((20, 50), "Una canción y un camión.")
+    page.insert_text((20, 80), "Otra CANCIÓN del niño")
+    page.insert_text((20, 110), "que sigue")
+    path = tmp_path / "tildes.pdf"
+    doc.save(path)
+    doc.close()
+    return PdfDocument(path)
+
+
+def test_search_ignores_accents(accents_pdf):
+    hits = accents_pdf.search_page(0, "cancion")
+    assert len(hits) == 2
+    assert hits[0].y1 < hits[1].y0  # una en cada línea, en orden
+    assert len(accents_pdf.search_page(0, "Camion")) == 1
+    assert accents_pdf.search_page(0, "nino") == []  # la ñ es otra letra
+    assert len(accents_pdf.search_page(0, "niño")) == 1
+    accents_pdf.close()
+
+
+def test_hit_covers_the_word(accents_pdf):
+    [hit] = accents_pdf.search_page(0, "camion")
+    page = accents_pdf._text_page(0)
+    [expected] = page.search_for("camión")
+    assert (hit.x0, hit.x1) == pytest.approx((expected.x0, expected.x1), abs=1)
+    accents_pdf.close()
+
+
+def test_phrase_across_lines_gives_one_rect_per_line(accents_pdf):
+    hits = accents_pdf.search_page(0, "del niño que sigue")
+    assert len(hits) == 2
+    assert hits[0].y1 <= hits[1].y0 + 1
+    accents_pdf.close()

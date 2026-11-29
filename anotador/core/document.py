@@ -14,7 +14,7 @@ from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE, TEXT_BOX,
 from .geometry import scale_for_zoom
 from .ink import Point, Stroke, simplify_stroke, stroke_touches
 from .night import night_pixels
-from .search import SearchHit
+from .search import FoldedText, SearchHit
 
 
 class DocumentError(Exception):
@@ -160,6 +160,7 @@ class PdfDocument:
         # falló: aunque se deshaga todo, hay cambios que aún no están en ``path``.
         self._unsaved_base = False
         self._words: dict[int, list] = {}
+        self._chars: dict[int, tuple] = {}  # caracteres de cada página, para buscar
         self._annots: dict[int, list[AnnotationInfo]] = {}  # caché por página
         self._inks: dict[int, list[_InkStrokes]] = {}  # trazos para la goma, por página
         self._text_doc = None  # copia de solo lectura para extraer texto (ver _text_page)
@@ -233,14 +234,56 @@ class PdfDocument:
         return entries
 
     def search_page(self, index: int, text: str) -> list[SearchHit]:
-        """Coincidencias de ``text`` (sin distinguir mayúsculas) en la página ``index``."""
-        if not text:
+        """Coincidencias de ``text`` en la página ``index``, sin distinguir mayúsculas ni
+        tildes («cancion» encuentra «Canción»). Una coincidencia que sigue en la línea
+        siguiente da un rectángulo por línea."""
+        if not text.strip():
             return []
         page = self._text_page(index)
-        # search_for devuelve coordenadas de la página sin rotar: las pasamos a las visibles.
-        # El orden es el de lectura del texto.
-        rects = [r * page.rotation_matrix for r in page.search_for(text)]
-        return [SearchHit(index, r.x0, r.y0, r.x1, r.y1) for r in rects]
+        folded, boxes, lines = self._page_chars(index)
+        hits = []
+        rotation = page.rotation_matrix
+        for first, last in folded.find(text):
+            by_line: dict[int, list[float]] = {}  # recuadro de la coincidencia en cada línea
+            for i in range(first, last):
+                box = boxes[i]
+                if box is None:
+                    continue
+                r = by_line.get(lines[i])
+                if r is None:
+                    by_line[lines[i]] = list(box)
+                else:
+                    r[0], r[1] = min(r[0], box[0]), min(r[1], box[1])
+                    r[2], r[3] = max(r[2], box[2]), max(r[3], box[3])
+            # Coordenadas de la página sin rotar: las pasamos a las visibles.
+            for box in by_line.values():
+                r = pymupdf.Rect(box) * rotation
+                hits.append(SearchHit(index, r.x0, r.y0, r.x1, r.y1))
+        return hits
+
+    def _page_chars(self, index: int) -> tuple[FoldedText, list, list[int]]:
+        """Texto de la página preparado para buscar y, por cada carácter (en orden de
+        lectura), su recuadro (sin rotar) y su línea. Al final de cada línea va un espacio sin recuadro, para que una frase
+        partida en dos líneas se encuentre igual."""
+        if index not in self._chars:
+            chars, boxes, lines = [], [], []
+            # Sin imágenes: solo hace falta el texto (y así se lee más rápido).
+            flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+            data = self._text_page(index).get_text("rawdict", flags=flags)
+            line_no = 0
+            for block in data["blocks"]:
+                for line in block.get("lines", []):  # los bloques de imagen no tienen
+                    for span in line["spans"]:
+                        for char in span["chars"]:
+                            chars.append(char["c"])
+                            boxes.append(char["bbox"])
+                            lines.append(line_no)
+                    chars.append(" ")
+                    boxes.append(None)
+                    lines.append(line_no)
+                    line_no += 1
+            self._chars[index] = (FoldedText(chars), boxes, lines)
+        return self._chars[index]
 
     def _text_page(self, index: int):
         """Página de donde leer el texto (buscar, seleccionar…).
