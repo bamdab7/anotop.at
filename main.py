@@ -15,9 +15,9 @@ from PySide6.QtWidgets import QApplication
 
 from anotador import APP_NAME
 from anotador.ui.app_icon import app_icon
-from anotador.ui.main_window import MainWindow
+from anotador.ui.main_window import MainWindow, load_appearance, open_settings
 from anotador.ui.keyboard import install_altgr_guard
-from anotador.ui.theme import apply_theme
+from anotador.ui.theme import apply_appearance
 
 APP_USER_MODEL_ID = "AnotadorPDF.App"  # interno: no cambia con el nombre de la app
 SCREENSHOT_DELAY_MS = 2500
@@ -52,7 +52,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
-    apply_theme(app)  # aspecto inspirado en las apps de Apple, claro u oscuro según Windows
+    # Aspecto inspirado en las apps de Apple: el tema y el color que eligió el usuario
+    # (por defecto, claro u oscuro según Windows, con acento azul).
+    apply_appearance(app, *load_appearance(open_settings()))
     install_altgr_guard(app)  # AltGr+E escribe «€» en los campos en vez de activar la goma
     window = MainWindow()
     window.show()

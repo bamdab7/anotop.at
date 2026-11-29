@@ -43,8 +43,9 @@ se modifica nunca.
 - **Deshacer y rehacer** cualquier cambio.
 - **El PDF solo se guarda cuando se pulsa Guardar**, y la app avisa al cerrar si quedan
   cambios sin guardar.
-- **Diseño claro u oscuro** según el tema de Windows, con barras de herramientas
-  personalizables y lista de archivos recientes.
+- **Diseño claro u oscuro** (el de Windows o el que se elija) con siete colores de acento
+  (**⋯ › Apariencia…**), barras de herramientas personalizables y lista de archivos
+  recientes.
 - **Recuerda la sesión:** tamaño y posición de la ventana, ancho del panel lateral, última
   carpeta usada y la página en la que se dejó cada documento.
 - **Integración con Windows:** abrir los PDF con doble clic desde el Explorador y

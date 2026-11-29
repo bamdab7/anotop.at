@@ -66,6 +66,10 @@ class SegmentedControl(QFrame):
     def set_current(self, index: int) -> None:
         self._group.button(index).setChecked(True)
 
+    def set_icons(self, icons) -> None:
+        for button, icon in zip(self._group.buttons(), icons):
+            button.setIcon(icon)
+
 
 class TitleBlock(QWidget):
     """Nombre del documento y, debajo y en gris, «Página 2 de 12 · Editado»."""
@@ -177,6 +181,13 @@ class DocumentTabBar(QTabBar):
         button.setCursor(Qt.ArrowCursor)
         button.clicked.connect(lambda: self._close_from_button(button))
         self.setTabButton(index, QTabBar.RightSide, button)
+
+    def refresh_icons(self) -> None:
+        from .icons import icon
+        for index in range(self.count()):
+            button = self.tabButton(index, QTabBar.RightSide)
+            if button is not None:
+                button.setIcon(icon("close"))
 
     def _close_from_button(self, button) -> None:
         for index in range(self.count()):

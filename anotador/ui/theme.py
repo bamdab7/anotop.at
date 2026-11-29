@@ -2,8 +2,8 @@
 
 Claves del estilo: barra de título y de herramientas de una pieza, botones sin
 borde que solo se marcan al pasar el ratón, esquinas redondeadas, un único
-color de acento azul, barra lateral con fondo propio y mucho aire. Hay versión
-clara y oscura (se elige según el tema de Windows).
+color de acento (azul si no se elige otro), barra lateral con fondo propio y mucho
+aire. Hay versión clara y oscura (la de Windows, si no se elige otra).
 
 Se usa el estilo «Fusion» de Qt como base porque se deja personalizar entero
 con la hoja de estilos (QSS); el estilo nativo de Windows ignora parte de ella.
@@ -11,12 +11,14 @@ con la hoja de estilos (QSS); el estilo nativo de Windows ignora parte de ella.
 
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QPalette,
                            QPen, QPixmap)
+
+from anotador.core.appearance import DEFAULT_ACCENT, Accent, ThemeMode, translucent
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,7 @@ class Colors:
     pill: str          # fondo de los grupos de botones («pastillas»)
     scroll: str        # barras de desplazamiento
     not_found: str     # fondo del buscador cuando no hay resultados
+    dark: bool = False  # ¿es el tema oscuro?
 
 
 LIGHT = Colors(
@@ -52,7 +55,7 @@ DARK = Colors(
     hover="rgba(255, 255, 255, 0.08)", pressed="rgba(255, 255, 255, 0.15)",
     accent="#0a84ff", focus="rgba(10, 132, 255, 0.6)", field_border="#48484a",
     pill="rgba(255, 255, 255, 0.07)", scroll="rgba(255, 255, 255, 0.3)",
-    not_found="#5c2b2e")
+    not_found="#5c2b2e", dark=True)
 
 UI_FONTS = ("Segoe UI Variable Text", "Segoe UI")
 UI_FONT_SIZE = 9.5  # puntos: unos 13 px, como el texto de las apps de macOS
@@ -70,10 +73,16 @@ def system_is_dark() -> bool:
     return hints.colorScheme() == Qt.ColorScheme.Dark
 
 
-def apply_theme(app, dark: bool | None = None) -> Colors:
-    """Aplica estilo, paleta, letra y hoja de estilos a toda la aplicación."""
+def apply_theme(app, dark: bool | None = None, accent: Accent = DEFAULT_ACCENT) -> Colors:
+    """Aplica estilo, paleta, letra y hoja de estilos a toda la aplicación.
+
+    ``dark`` None sigue a Windows. Se puede volver a llamar con la app abierta; los
+    iconos ya dibujados hay que pedirlos otra vez (ver ``MainWindow.apply_appearance``).
+    """
     global _current
-    colors = DARK if (system_is_dark() if dark is None else dark) else LIGHT
+    base = DARK if (system_is_dark() if dark is None else dark) else LIGHT
+    color = accent.color(base.dark)
+    colors = replace(base, accent=color, focus=translucent(color, 0.6 if base.dark else 0.55))
     _current = colors
     app.setStyle("Fusion")
 
@@ -101,6 +110,12 @@ def apply_theme(app, dark: bool | None = None) -> Colors:
 
     app.setStyleSheet(stylesheet(colors, _chevron_file(colors.icon)))
     return colors
+
+
+def apply_appearance(app, mode: ThemeMode, accent: Accent) -> Colors:
+    """Aplica el tema elegido por el usuario (``AUTO``: el de Windows)."""
+    dark = None if mode == ThemeMode.AUTO else mode == ThemeMode.DARK
+    return apply_theme(app, dark, accent)
 
 
 def _chevron_file(color: str) -> str:
@@ -171,6 +186,15 @@ QPushButton {{ background: {c.base}; color: {c.text}; border: 1px solid {c.field
 QPushButton:hover {{ border-color: {c.secondary}; }}
 QPushButton:pressed {{ background: {c.pressed}; }}
 QPushButton:default {{ background: {c.accent}; color: #ffffff; border: 1px solid {c.accent}; }}
+
+/* Botones de opción: círculo vacío; el elegido, del color de acento con un punto blanco */
+QRadioButton {{ spacing: 7px; }}
+QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 7px;
+    border: 1px solid {c.field_border}; background: {c.base}; }}
+QRadioButton::indicator:hover {{ border-color: {c.secondary}; }}
+QRadioButton::indicator:checked {{ width: 8px; height: 8px; border-radius: 7px;
+    border: 4px solid {c.accent}; background: #ffffff; }}
+QRadioButton::indicator:disabled {{ background: {c.pill}; }}
 
 /* Grupos de opciones como paneles redondeados (Ajustes de macOS) */
 QGroupBox {{ background: {c.base}; border: 1px solid {c.separator}; border-radius: 10px;

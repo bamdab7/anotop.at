@@ -7,9 +7,9 @@ añade un botón nuevo, aparece sin que haya que tocar las preferencias.
 
 from enum import Enum
 
-# Ocultos mientras el usuario no diga otra cosa: como en las apps de Apple, la
-# barra lleva solo lo esencial (los atajos de teclado funcionan igualmente).
-DEFAULT_HIDDEN = frozenset({"open", "save_as", "undo", "redo"})
+# Ocultos mientras el usuario no diga otra cosa. Abrir, Guardar como, Deshacer y
+# Rehacer se ven: escondidos tras «⋯» costaba encontrarlos.
+DEFAULT_HIDDEN: frozenset[str] = frozenset()
 
 
 class AnnotationBarPosition(Enum):

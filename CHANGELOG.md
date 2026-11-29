@@ -5,6 +5,14 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** ventana **Apariencia** (en el menú **⋯**): tema claro, oscuro o el de Windows, y
+  color de acento (azul, morado, rosa, rojo, naranja, verde o grafito). Los cambios se ven
+  al momento.
+- **Mejorado:** los botones Abrir, Guardar como, Deshacer y Rehacer se ven en la barra de
+  arriba, sin tener que buscarlos en el menú **⋯**. Si sobran, se pueden ocultar con el clic
+  derecho sobre la barra.
+- **Corregido:** la miniatura de la página actual ya no se tiñe de azul en el panel lateral.
+
 - **Mejorado:** la búsqueda no distingue tildes: «cancion» encuentra «canción» y «CANCIÓN».
   La ñ sí cuenta como letra distinta («nino» no encuentra «niño»). También encuentra
   frases que continúan en la línea siguiente, y buscar de nuevo en el mismo documento es

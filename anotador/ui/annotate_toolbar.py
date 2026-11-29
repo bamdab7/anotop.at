@@ -170,6 +170,14 @@ class AnnotateToolBar(ToolBar):
         self._refresh_icons()
         self.penChanged.emit(self._color, self._pen_width)
 
+    def refresh_theme(self) -> None:
+        """Vuelve a dibujar los iconos con los colores del tema actual."""
+        self.tool_actions[Tool.ERASER].setIcon(icon("eraser"))
+        for action, (_, width) in zip(self._width_group.actions(), PEN_WIDTHS):
+            action.setIcon(width_icon(width))
+        self._update_width_button()
+        self._refresh_icons()
+
     def _set_width(self, width: float) -> None:
         self._pen_width = width
         self._update_width_button()

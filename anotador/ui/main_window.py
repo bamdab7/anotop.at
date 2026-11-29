@@ -6,12 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QIntValidator, QKeySequence
-from PySide6.QtWidgets import (QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
 from anotador import APP_NAME, GITHUB_REPO, __version__
 from anotador.core.annotations import TEXT_BOX_FONT_SIZE, MarkupKind
+from anotador.core.appearance import Accent, ThemeMode, accent, theme_mode
 from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.positions import last_page, remember_page
@@ -21,6 +22,7 @@ from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_posi
                                           hidden_items)
 
 from .annotate_toolbar import AnnotateToolBar
+from .appearance_dialog import AppearanceDialog
 from .icons import icon
 from .page_view import FitMode, PageView
 from .selection_bar import SelectionBar
@@ -42,8 +44,32 @@ SETTINGS_APP = "Anotador PDF"
 SETTINGS_DIR_ENV = "ANOTADOR_SETTINGS_DIR"
 ZOOM_PRESETS = [50, 75, 100, 125, 150, 200, 300, 400]  # en %
 FIT_WIDTH_TEXT = "Ajustar al ancho"
+ACTION_ICONS = {"side_panel": "side_panel", "open": "open", "save": "save",
+                "save_as": "save_as", "undo": "undo", "redo": "redo",
+                "previous_page": "previous", "next_page": "next", "zoom_in": "zoom_in",
+                "zoom_out": "zoom_out", "fit_width": "fit_width", "fit_page": "fit_page",
+                "find": "find", "night": "night", "copy": "copy", "customize": "settings",
+                "markup": "markup"}  # acción (self.act_…) → icono
 FIT_PAGE_TEXT = "Ajustar a la página"
 SIDE_PANEL_WIDTH = 200  # ancho del panel lateral la primera vez (px)
+
+
+def open_settings() -> QSettings:
+    """Preferencias de la app (el registro de Windows, o un archivo si existe
+    ``ANOTADOR_SETTINGS_DIR``)."""
+    folder = os.environ.get(SETTINGS_DIR_ENV)
+    if folder:
+        return QSettings(str(Path(folder) / "AnotadorPDF.ini"), QSettings.IniFormat)
+    # Formato por defecto (en Windows, el registro); las pruebas pueden cambiarlo.
+    return QSettings(QSettings.defaultFormat(), QSettings.UserScope,
+                     SETTINGS_ORG, SETTINGS_APP)
+
+
+def load_appearance(settings: QSettings) -> tuple[ThemeMode, Accent]:
+    """Tema y color de acento guardados. Se leen antes de crear la ventana, porque los
+    iconos se dibujan ya con los colores del tema."""
+    return (theme_mode(settings.value("appearance/theme")),
+            accent(settings.value("appearance/accent")))
 
 
 class MainWindow(QMainWindow):
@@ -208,12 +234,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _open_settings() -> QSettings:
-        folder = os.environ.get(SETTINGS_DIR_ENV)
-        if folder:
-            return QSettings(str(Path(folder) / "AnotadorPDF.ini"), QSettings.IniFormat)
-        # Formato por defecto (en Windows, el registro); las pruebas pueden cambiarlo.
-        return QSettings(QSettings.defaultFormat(), QSettings.UserScope,
-                         SETTINGS_ORG, SETTINGS_APP)
+        return open_settings()
 
     # ---- Construcción ------------------------------------------------------
 
@@ -354,17 +375,14 @@ class MainWindow(QMainWindow):
         self.act_menu_bar.setShortcut(QKeySequence("Ctrl+M"))
         self.act_menu_bar.toggled.connect(self._set_menu_bar_visible)
 
-        for action, name in ((self.act_side_panel, "side_panel"), (self.act_open, "open"),
-                             (self.act_save, "save"), (self.act_save_as, "save_as"),
-                             (self.act_undo, "undo"), (self.act_redo, "redo"),
-                             (self.act_previous_page, "previous"),
-                             (self.act_next_page, "next"), (self.act_zoom_in, "zoom_in"),
-                             (self.act_zoom_out, "zoom_out"), (self.act_fit_width, "fit_width"),
-                             (self.act_fit_page, "fit_page"),
-                             (self.act_find, "find"), (self.act_night, "night"),
-                             (self.act_copy, "copy"), (self.act_customize, "settings"),
-                             (self.act_markup, "markup")):
-            action.setIcon(icon(name))
+        self.act_appearance = QAction("&Apariencia…", self)
+        self.act_appearance.setToolTip("Tema claro u oscuro y color de acento")
+        self.act_appearance.triggered.connect(self.show_appearance_dialog)
+        self._set_action_icons()
+
+    def _set_action_icons(self) -> None:
+        for action, name in ACTION_ICONS.items():
+            getattr(self, f"act_{action}").setIcon(icon(name))
 
     def _create_menus(self) -> None:
         """Archivo, Editar y Ver. Se ven en el botón ☰ y, si se quiere, en la barra
@@ -408,6 +426,7 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         view_menu.addAction(self.act_night)
         view_menu.addSeparator()
+        view_menu.addAction(self.act_appearance)
         view_menu.addAction(self.act_customize)
         view_menu.addAction(self.act_menu_bar)
 
@@ -420,6 +439,7 @@ class MainWindow(QMainWindow):
         for menu in (file_menu, edit_menu, view_menu, help_menu):
             self.app_menu.addMenu(menu)
         self.app_menu.addSeparator()
+        self.app_menu.addAction(self.act_appearance)
         self.app_menu.addAction(self.act_customize)
         self.app_menu.addAction(self.act_double_click)
         self.app_menu.addAction(self.act_menu_bar)
@@ -486,6 +506,7 @@ class MainWindow(QMainWindow):
         bar.add_item("find", "Buscar", self.act_find)
         bar.add_item("night", "Modo noche", self.act_night)
         menu_button = QToolButton(self)
+        self.menu_button = menu_button
         menu_button.setIcon(icon("more"))
         menu_button.setText("Más")
         menu_button.setToolTip("Más opciones")
@@ -574,6 +595,34 @@ class MainWindow(QMainWindow):
     def _set_menu_bar_visible(self, visible: bool) -> None:
         self._change_toolbar_prefs(menu_bar=visible)
 
+    # ---- Apariencia: tema y color de acento ---------------------------------------
+
+    def appearance(self) -> tuple[ThemeMode, Accent]:
+        return load_appearance(self._settings)
+
+    def show_appearance_dialog(self) -> None:
+        mode, chosen = self.appearance()
+        AppearanceDialog(mode, chosen, self.apply_appearance, self).exec()
+
+    def apply_appearance(self, mode: ThemeMode, chosen: Accent) -> None:
+        """Aplica y guarda el tema y el color de acento, con la app abierta."""
+        self._settings.setValue("appearance/theme", mode.value)
+        self._settings.setValue("appearance/accent", chosen.key)
+        colors = theme.apply_appearance(QApplication.instance(), mode, chosen)
+        # Los iconos se dibujan con el color del tema: hay que volver a pedirlos.
+        self._set_action_icons()
+        self.menu_button.setIcon(icon("more"))
+        self.new_tab_button.setIcon(icon("add"))
+        self.sidebar_switch.set_icons([icon("thumbnails"), icon("outline"),
+                                       icon("annotations")])
+        self.annotate_bar.refresh_theme()
+        self.search_bar.refresh_icons()
+        self.tab_bar.refresh_icons()
+        if self.isVisible():
+            theme.match_title_bar(self, colors.toolbar, colors.dark)
+        for view in (self._empty_view, *self._views):
+            view.viewport().update()  # el fondo alrededor de las páginas
+
     def show_double_click_dialog(self) -> None:
         DoubleClickDialog(self).exec()
 
@@ -620,7 +669,7 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         colors = theme.current()
         if colors is not None:  # barra de título del color de la barra de herramientas
-            theme.match_title_bar(self, colors.toolbar, colors is theme.DARK)
+            theme.match_title_bar(self, colors.toolbar, colors.dark)
 
     def notify(self, text: str) -> None:
         """Aviso breve sobre el documento (sustituye a la barra de estado)."""

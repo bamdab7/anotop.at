@@ -93,6 +93,10 @@ class SearchBar(QWidget):
 
     # ---- API pública -------------------------------------------------------
 
+    def refresh_icons(self) -> None:
+        self._set_icon(self.prev_button, "up", Qt.UpArrow)
+        self._set_icon(self.next_button, "down", Qt.DownArrow)
+
     def set_document(self, doc: PdfDocument | None) -> None:
         self._doc = doc
         self._reset_results()

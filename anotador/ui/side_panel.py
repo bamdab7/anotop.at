@@ -3,7 +3,7 @@
 from collections import OrderedDict
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QLabel, QListView, QListWidget,
                                QListWidgetItem, QMenu, QStackedWidget, QTabWidget,
                                QTreeWidget, QTreeWidgetItem)
@@ -31,6 +31,14 @@ def _with_border(pixmap: QPixmap) -> QPixmap:
     painter.drawRect(pixmap.rect().adjusted(0, 0, -1, -1))
     painter.end()
     return pixmap
+
+
+def _untinted(pixmap: QPixmap) -> QIcon:
+    """Icono que se ve igual seleccionado: si no, Qt tiñe la miniatura seleccionada del
+    color de acento y la página no se reconoce. La selección ya la marca el fondo."""
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Selected)
+    return icon
 
 
 class ThumbnailModel(QAbstractListModel):
@@ -107,12 +115,12 @@ class ThumbnailModel(QAbstractListModel):
         if role == Qt.DecorationRole:
             pixmap = self._cache.get(row)
             if pixmap is not None:
-                return pixmap
+                return _untinted(pixmap)
             if row not in self._pending:
                 self._pending.append(row)
                 if not self._timer.isActive():
                     self._timer.start(0)
-            return self._placeholder
+            return _untinted(self._placeholder)
         return None
 
     def _is_visible(self, row: int) -> bool:
