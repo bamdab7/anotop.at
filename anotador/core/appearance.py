@@ -30,15 +30,22 @@ class Accent:
         return self.dark if dark else self.light
 
 
-# Colores de acento de macOS. Todos se leen bien con texto blanco encima (por eso
-# no hay amarillo).
+# Colores de acento, ordenados por tono (los de macOS y algunos más). Todos se leen
+# bien con texto blanco encima: por eso el amarillo es mostaza y no amarillo limón.
+# Las claves no se pueden cambiar: son las que se guardan en las preferencias.
 ACCENTS = [
     Accent("blue", "Azul", "#007aff", "#0a84ff"),
+    Accent("indigo", "Índigo", "#5856d6", "#5e5ce6"),
     Accent("purple", "Morado", "#a550a7", "#b85cba"),
     Accent("pink", "Rosa", "#e0457b", "#ec5f93"),
     Accent("red", "Rojo", "#e0383e", "#ff453a"),
     Accent("orange", "Naranja", "#e8711c", "#f0861c"),
+    Accent("mustard", "Mostaza", "#b8860b", "#c9971c"),
+    Accent("brown", "Marrón", "#a2845e", "#ac8e68"),
+    Accent("lime", "Lima", "#5f9e0f", "#6dab1a"),
     Accent("green", "Verde", "#28a745", "#30b350"),
+    Accent("teal", "Turquesa", "#0e9aa7", "#22a8b4"),
+    Accent("cyan", "Cian", "#0891b2", "#22a3c4"),
     Accent("graphite", "Grafito", "#8c8c8c", "#98989d"),
 ]
 DEFAULT_ACCENT = ACCENTS[0]

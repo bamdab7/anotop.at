@@ -6,8 +6,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 ## Sin publicar
 
 - **Nuevo:** ventana **Apariencia** (en el menú **⋯**): tema claro, oscuro o el de Windows, y
-  color de acento (azul, morado, rosa, rojo, naranja, verde o grafito). Los cambios se ven
-  al momento.
+  color de acento, a elegir entre trece (azul, índigo, morado, rosa, rojo, naranja, mostaza,
+  marrón, lima, verde, turquesa, cian y grafito). Los cambios se ven al momento.
 - **Mejorado:** los botones Abrir, Guardar como, Deshacer y Rehacer se ven en la barra de
   arriba, sin tener que buscarlos en el menú **⋯**. Si sobran, se pueden ocultar con el clic
   derecho sobre la barra.

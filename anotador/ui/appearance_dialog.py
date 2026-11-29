@@ -5,12 +5,14 @@ Los cambios se ven al momento, como en Ajustes de macOS: no hay que pulsar Acept
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QGroupBox, QHBoxLayout,
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox, QGridLayout, QGroupBox,
                                QLabel, QRadioButton, QToolButton, QVBoxLayout)
 
 from anotador.core.appearance import ACCENTS, THEME_LABELS, Accent, ThemeMode
 
 from .icons import swatch_icon
+
+SWATCHES_PER_ROW = 7
 
 
 class AppearanceDialog(QDialog):
@@ -35,11 +37,11 @@ class AppearanceDialog(QDialog):
 
         accent_box = QGroupBox("Color de acento", self)
         accent_layout = QVBoxLayout(accent_box)
-        row = QHBoxLayout()
-        row.setSpacing(4)
+        grid = QGridLayout()  # las muestras, en filas de SWATCHES_PER_ROW
+        grid.setSpacing(4)
         self._accent_group = QButtonGroup(self)
         self.accent_buttons: dict[str, QToolButton] = {}
-        for choice in ACCENTS:
+        for index, choice in enumerate(ACCENTS):
             button = QToolButton(accent_box)
             button.setCheckable(True)
             button.setAutoRaise(True)
@@ -51,10 +53,10 @@ class AppearanceDialog(QDialog):
             button.setChecked(choice.key == accent.key)
             button.clicked.connect(lambda _=False, a=choice: self._choose(accent=a))
             self._accent_group.addButton(button)
-            row.addWidget(button)
+            grid.addWidget(button, *divmod(index, SWATCHES_PER_ROW))
             self.accent_buttons[choice.key] = button
-        row.addStretch()
-        accent_layout.addLayout(row)
+        grid.setColumnStretch(SWATCHES_PER_ROW, 1)
+        accent_layout.addLayout(grid)
         self._accent_name = QLabel(accent.label, accent_box)
         self._accent_name.setObjectName("secondary")
         accent_layout.addWidget(self._accent_name)

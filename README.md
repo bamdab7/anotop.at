@@ -43,7 +43,7 @@ se modifica nunca.
 - **Deshacer y rehacer** cualquier cambio.
 - **El PDF solo se guarda cuando se pulsa Guardar**, y la app avisa al cerrar si quedan
   cambios sin guardar.
-- **Diseño claro u oscuro** (el de Windows o el que se elija) con siete colores de acento
+- **Diseño claro u oscuro** (el de Windows o el que se elija) con trece colores de acento
   (**⋯ › Apariencia…**), barras de herramientas personalizables y lista de archivos
   recientes.
 - **Recuerda la sesión:** tamaño y posición de la ventana, ancho del panel lateral, última
