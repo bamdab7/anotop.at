@@ -258,7 +258,8 @@ def test_remarking_keeps_the_comment(text_pdf):
     [old] = doc.annotations(0)
     doc.set_annotation_text(0, old.xref, "importante")
     doc.add_text_markup(select(doc, "Primera", "texto"), MarkupKind.HIGHLIGHT, YELLOW)
-    assert markups(doc) == [("Highlight", "importante")]
+    [new] = doc.annotations(0)
+    assert (new.text, new.comment) == ("Primera línea de texto", "importante")
     doc.close()
 
 

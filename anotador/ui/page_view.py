@@ -17,10 +17,10 @@ from enum import Enum
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QCursor, QGuiApplication, QImage, QKeySequence, QPainter,
                            QPainterPath, QPalette, QPen, QPixmap, QPointingDevice)
-from PySide6.QtWidgets import QAbstractScrollArea, QMenu
+from PySide6.QtWidgets import QAbstractScrollArea, QMenu, QToolTip
 
-from anotador.core.annotations import (MARKUP_COLORS, PEN_WIDTHS, AnnotationInfo, Color,
-                                       TextSelection)
+from anotador.core.annotations import (MARKUP_COLORS, PEN_WIDTHS, TEXT_BOX_FONT_SIZES,
+                                       AnnotationInfo, Color, TextSelection)
 from anotador.core.document import PdfDocument
 from anotador.core.geometry import (clamp_zoom, page_pixels, pixels_to_points,
                                     points_to_pixels, zoom_for_pixels, zoom_in, zoom_out,
@@ -30,6 +30,7 @@ from anotador.core.night import NIGHT_DARK, night_color
 from anotador.core.tiles import TILE_PX, tile_rect, tiles_in_view
 
 from . import theme
+from .icons import swatch_icon
 from anotador.core.search import SearchHit, SearchResults
 
 CACHE_BYTES = 320 * 1024 * 1024  # imágenes que se guardan en memoria, como mucho
@@ -57,6 +58,7 @@ DRAG_THRESHOLD_PX = 3  # lo que hay que mover el ratón para que cuente como arr
 AUTOSCROLL_STEP_PX = 30
 ANNOT_OUTLINE = QColor(30, 100, 220)
 ANNOT_GHOST_FILL = QColor(30, 100, 220, 40)
+RESIZE_HANDLE_PX = 9  # cuadradito de la esquina para cambiar el tamaño de un cuadro
 INK_MIN_STEP_PX = 0.75  # puntos más juntos que esto no se añaden al trazo
 ERASER_RADIUS_PX = 8    # tamaño de la goma en pantalla (igual con cualquier zoom)
 TABLET_EVENTS = (QEvent.TabletPress, QEvent.TabletMove, QEvent.TabletRelease)
@@ -80,6 +82,7 @@ class _Drag(Enum):
     NEW_NOTE = 4     # clic con la herramienta de nota
     INK = 5          # dibujando un trazo
     ERASE = 6        # pasando la goma
+    RESIZE_ANNOT = 7  # cambiando el tamaño de un cuadro de texto
 
 
 class _Stroke:
@@ -152,6 +155,10 @@ class PageView(QAbstractScrollArea):
     moveRequested = Signal(int, int, float, float)   # página, xref, dx, dy (puntos)
     editRequested = Signal(int, int)                 # página, xref
     deleteRequested = Signal(int, int)               # página, xref
+    colorRequested = Signal(int, int, object)        # página, xref, Color
+    commentRequested = Signal(int, int)              # página, xref
+    fontSizeRequested = Signal(int, int, float)      # página, xref, tamaño en puntos
+    resizeRequested = Signal(int, int, object)       # página, xref, (x0, y0, x1, y1) en puntos
     inkRequested = Signal(int, object)               # página, [(x, y), …] en puntos
     eraseRequested = Signal(int, object, object, float)  # página, desde, hasta, radio (puntos)
     # Una pasada de goma entera: lo que borre entre las dos señales se deshace de una vez.
@@ -739,6 +746,15 @@ class PageView(QAbstractScrollArea):
             if self._drag == _Drag.MOVE_ANNOT and self._drag_content is not None:
                 painter.setBrush(ANNOT_GHOST_FILL)
                 painter.drawRect(rect.translated(self._drag_content - self._press_content))
+            if self._drag == _Drag.RESIZE_ANNOT and self._drag_content is not None:
+                painter.setBrush(ANNOT_GHOST_FILL)
+                corner = rect.bottomRight() + (self._drag_content - self._press_content)
+                painter.drawRect(QRectF(rect.topLeft(), corner).normalized())
+            handle = self._resize_handle(origin)
+            if handle is not None and self._drag != _Drag.RESIZE_ANNOT:
+                painter.setPen(QPen(ANNOT_OUTLINE, 1))
+                painter.setBrush(Qt.white)
+                painter.drawRect(handle)
         if self._drag == _Drag.NEW_BOX and self._drag_content is not None:
             painter.setPen(pen)
             painter.setBrush(ANNOT_GHOST_FILL)
@@ -893,6 +909,20 @@ class PageView(QAbstractScrollArea):
         point = self._layout.to_page(page, content.x(), content.y())
         return (point.x, point.y)
 
+    def _resize_handle(self, origin: QPointF) -> QRectF | None:
+        """Asa de la esquina inferior derecha del cuadro de texto marcado (en el viewport)."""
+        info = self._selected_annot
+        if info is None or not info.resizable or info.page not in self._visible_pages():
+            return None
+        corner = self._hit_rect(SearchHit(info.page, *info.rect), origin).bottomRight()
+        corner += QPointF(2, 2)  # sobre el contorno discontinuo, que va 2 px por fuera
+        half = RESIZE_HANDLE_PX / 2
+        return QRectF(corner.x() - half, corner.y() - half, RESIZE_HANDLE_PX, RESIZE_HANDLE_PX)
+
+    def _over_resize_handle(self, pos: QPointF) -> bool:
+        handle = self._resize_handle(self._origin())
+        return handle is not None and handle.adjusted(-3, -3, 3, 3).contains(pos)
+
     def _annotation_under(self, pos: QPointF, movable_only: bool) -> AnnotationInfo | None:
         if self._doc is None or not len(self._layout):
             return None
@@ -938,6 +968,9 @@ class PageView(QAbstractScrollArea):
             self._drag = _Drag.NEW_NOTE
         elif self._tool == Tool.TEXT_BOX:
             self._drag = _Drag.NEW_BOX
+        elif self._over_resize_handle(event.position()):
+            self._press_page = self._selected_annot.page
+            self._drag = _Drag.RESIZE_ANNOT
         else:
             self.clear_selection()
             annot = self._annotation_under(event.position(), movable_only=True)
@@ -965,7 +998,7 @@ class PageView(QAbstractScrollArea):
             self._continue_pen_tool(event.position())
         elif self._drag == _Drag.TEXT:
             self._update_drag_selection(event.position())
-        elif self._drag in (_Drag.MOVE_ANNOT, _Drag.NEW_BOX):
+        elif self._drag in (_Drag.MOVE_ANNOT, _Drag.NEW_BOX, _Drag.RESIZE_ANNOT):
             self._drag_content = self._content_pos(event.position())
             self.viewport().update()
         event.accept()
@@ -997,6 +1030,13 @@ class PageView(QAbstractScrollArea):
             self.moveRequested.emit(page, self._selected_annot.xref,
                                     pixels_to_points(delta.x(), self._zoom),
                                     pixels_to_points(delta.y(), self._zoom))
+        elif drag == _Drag.RESIZE_ANNOT and moved and self._selected_annot is not None:
+            info = self._selected_annot  # la esquina se mueve lo mismo que el ratón
+            delta = end - self._press_content
+            x0, y0, x1, y1 = info.rect
+            self.resizeRequested.emit(page, info.xref, (
+                x0, y0, x1 + pixels_to_points(delta.x(), self._zoom),
+                y1 + pixels_to_points(delta.y(), self._zoom)))
         elif drag == _Drag.NEW_NOTE:
             self.set_tool(Tool.SELECT)  # después de crear, se vuelve al modo normal
             self.noteRequested.emit(page, *self._page_point(page, self._press_content))
@@ -1024,8 +1064,18 @@ class PageView(QAbstractScrollArea):
     def _update_hover_cursor(self, pos: QPointF) -> None:
         if self._tool != Tool.SELECT:
             return
+        if self._over_resize_handle(pos):
+            self.viewport().setCursor(Qt.SizeFDiagCursor)
+            return
         over = self._annotation_under(pos, movable_only=True) is not None
         self.viewport().setCursor(Qt.SizeAllCursor if over else Qt.IBeamCursor)
+        # El comentario de un resaltado se ve al pasar el ratón por encima.
+        annot = None if over else self._annotation_under(pos, movable_only=False)
+        if annot is not None and annot.comment:
+            QToolTip.showText(self.viewport().mapToGlobal(pos.toPoint()), annot.comment,
+                              self.viewport())
+        elif QToolTip.isVisible():
+            QToolTip.hideText()
 
     def _show_context_menu(self, event) -> None:
         """Clic derecho: editar o borrar la anotación que hay debajo (de cualquier tipo)."""
@@ -1033,11 +1083,7 @@ class PageView(QAbstractScrollArea):
         menu = QMenu(self)
         if annot is not None:
             self.select_annotation(annot)
-            if annot.movable:
-                menu.addAction("Editar texto…",
-                               lambda: self.editRequested.emit(annot.page, annot.xref))
-            menu.addAction(f"Borrar {annot.label.lower()}",
-                           lambda: self.deleteRequested.emit(annot.page, annot.xref))
+            self._add_annotation_actions(menu, annot)
         if self._selection is not None:
             if not menu.isEmpty():
                 menu.addSeparator()
@@ -1045,6 +1091,32 @@ class PageView(QAbstractScrollArea):
         if not menu.isEmpty():
             menu.exec(event.globalPosition().toPoint())
         event.accept()
+
+    def _add_annotation_actions(self, menu: QMenu, annot: AnnotationInfo) -> None:
+        """Editar, comentar, color, tamaño de letra y borrar, según el tipo."""
+        page, xref = annot.page, annot.xref
+        if annot.movable:
+            menu.addAction("Editar texto…", lambda: self.editRequested.emit(page, xref))
+        if annot.is_text_markup:
+            menu.addAction("Editar comentario…" if annot.comment else "Añadir comentario…",
+                           lambda: self.commentRequested.emit(page, xref))
+        if annot.recolorable:
+            colors = menu.addMenu("Color")
+            for name, color in MARKUP_COLORS:
+                action = colors.addAction(swatch_icon(color), name)
+                action.triggered.connect(
+                    lambda _=False, c=color: self.colorRequested.emit(page, xref, c))
+        if annot.resizable:
+            sizes = menu.addMenu("Tamaño de letra")
+            for size in TEXT_BOX_FONT_SIZES:
+                action = sizes.addAction(f"{size:g} pt")
+                action.setCheckable(True)
+                action.setChecked(abs(size - annot.font_size) < 0.01)
+                action.triggered.connect(
+                    lambda _=False, s=size: self.fontSizeRequested.emit(page, xref, s))
+        menu.addSeparator()
+        menu.addAction(f"Borrar {annot.label.lower()}",
+                       lambda: self.deleteRequested.emit(page, xref))
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:
         self.viewport().update()

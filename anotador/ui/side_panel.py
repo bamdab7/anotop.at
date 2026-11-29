@@ -234,9 +234,14 @@ class SidePanel(QTabWidget):
         self.annotation_list.clear()
         for info in annotations:
             text = _snippet(info.text) if info.text else "(sin texto)"
-            item = QListWidgetItem(f"{info.label} · pág. {info.page + 1}\n{text}")
+            label = f"{info.label} · pág. {info.page + 1}\n{text}"
+            tooltip = info.text or info.label
+            if info.comment:  # comentario de un resaltado: debajo del texto marcado
+                label += f"\nComentario: {_snippet(info.comment)}"
+                tooltip += f"\n\nComentario: {info.comment}"
+            item = QListWidgetItem(label)
             item.setData(Qt.UserRole, info)
-            item.setToolTip(info.text or info.label)
+            item.setToolTip(tooltip)
             if info.color is not None:
                 item.setIcon(swatch_icon(info.color))
             self.annotation_list.addItem(item)

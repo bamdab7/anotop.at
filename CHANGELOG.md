@@ -9,6 +9,12 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   sin perder la página ni el zoom de cada uno. Las pestañas se reordenan arrastrándolas y
   se cierran con la ✕, con el botón central del ratón o con Ctrl+W; Ctrl+Tab pasa a la
   siguiente. Si un documento tiene cambios sin guardar, la app pregunta antes de cerrarlo.
+- **Nuevo:** con el clic derecho sobre una anotación ya hecha se puede cambiar su color y,
+  en los resaltados, subrayados y tachados, añadir un comentario. El comentario se ve al
+  pasar el ratón por encima y en la lista de anotaciones.
+- **Nuevo:** los cuadros de texto se pueden agrandar o encoger arrastrando la esquina
+  inferior derecha, y se puede elegir el tamaño de letra al crearlos, al editarlos o con el
+  clic derecho.
 
 ## 1.3.0
 

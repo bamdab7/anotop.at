@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QDockWidget, QFileDialog, QHBoxLayout,
                                QToolButton, QVBoxLayout, QWidget)
 
 from anotador import APP_NAME, GITHUB_REPO, __version__
-from anotador.core.annotations import MarkupKind
+from anotador.core.annotations import TEXT_BOX_FONT_SIZE, MarkupKind
 from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.recent import add_recent, recent_labels, remove_recent
@@ -181,6 +181,10 @@ class MainWindow(QMainWindow):
                 (view.moveRequested, self._move_annotation),
                 (view.editRequested, self._edit_annotation),
                 (view.deleteRequested, self._delete_annotation),
+                (view.colorRequested, self._change_color),
+                (view.commentRequested, self._edit_comment),
+                (view.fontSizeRequested, self._change_font_size),
+                (view.resizeRequested, self._resize_text_box),
                 (view.inkRequested, self._create_ink),
                 (view.eraseRequested, self._erase_ink),
                 (view.eraseStarted, self._begin_erase),
@@ -984,11 +988,15 @@ class MainWindow(QMainWindow):
             self._page_changed(page, xref)
 
     def _create_text_box(self, page: int, rect) -> None:
-        text = TextDialog.ask(self, "Nuevo cuadro de texto")
-        if not text:
+        # El tamaño de letra de los cuadros nuevos es el último que se eligió.
+        last_size = self._settings.value("text_box_font_size", TEXT_BOX_FONT_SIZE, type=float)
+        answer = TextDialog.ask_text_box(self, "Nuevo cuadro de texto", "", last_size)
+        if answer is None or not answer[0]:
             return
+        text, size = answer
+        self._settings.setValue("text_box_font_size", size)
         xref = self._apply(lambda: self._doc.add_text_box(page, rect, text,
-                                                          self.annotate_bar.color))
+                                                          self.annotate_bar.color, size))
         if xref:
             self._page_changed(page, xref)
 
@@ -1017,14 +1025,55 @@ class MainWindow(QMainWindow):
         info = self._find_annotation(page, xref)
         if info is None or not info.movable:
             return
-        title = "Editar nota" if info.kind == "Text" else "Editar cuadro de texto"
-        text = TextDialog.ask(self, title, info.text)
-        if text is None or text == info.text:
+        size = None
+        if info.resizable:  # cuadro de texto: también el tamaño de letra
+            answer = TextDialog.ask_text_box(self, "Editar cuadro de texto", info.text,
+                                             info.font_size or TEXT_BOX_FONT_SIZE)
+            if answer is None:
+                return
+            text, size = answer
+            if size == info.font_size:
+                size = None
+        else:
+            text = TextDialog.ask(self, "Editar nota", info.text)
+        if text is None or (text == info.text and size is None):
             return
         if not text:  # se ha vaciado: lo tratamos como borrar
             self._delete_annotation(page, xref)
             return
+        if self._apply(lambda: self._doc.set_annotation_text(page, xref, text, size)):
+            self._page_changed(page, xref)
+
+    def _edit_comment(self, page: int, xref: int) -> None:
+        """Comentario de un resaltado, subrayado o tachado (se ve al pasar el ratón y en
+        la lista; en otros lectores, como nota de la marca)."""
+        info = self._find_annotation(page, xref)
+        if info is None:
+            return
+        title = "Editar comentario" if info.comment else "Añadir comentario"
+        text = TextDialog.ask(self, title, info.comment,
+                              hint="Déjalo vacío para quitar el comentario · Ctrl+Intro "
+                                   "para aceptar")
+        if text is None or text == info.comment:
+            return
         if self._apply(lambda: self._doc.set_annotation_text(page, xref, text)):
+            self._page_changed(page, xref)
+            if not text:
+                self.notify("Comentario quitado · Ctrl+Z para deshacer")
+
+    def _change_color(self, page: int, xref: int, color) -> None:
+        if self._apply(lambda: self._doc.set_annotation_color(page, xref, color)):
+            self._page_changed(page, xref)
+
+    def _change_font_size(self, page: int, xref: int, size: float) -> None:
+        info = self._find_annotation(page, xref)
+        if info is None or info.font_size == size:
+            return
+        if self._apply(lambda: self._doc.set_annotation_text(page, xref, info.text, size)):
+            self._page_changed(page, xref)
+
+    def _resize_text_box(self, page: int, xref: int, rect) -> None:
+        if self._apply(lambda: self._doc.resize_text_box(page, xref, rect)):
             self._page_changed(page, xref)
 
     def _move_annotation(self, page: int, xref: int, dx: float, dy: float) -> None:

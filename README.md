@@ -33,7 +33,9 @@ se modifica nunca.
   lectores.
 - **Anotaciones:** resaltar, subrayar y tachar texto (también desde una mini barra que
   aparece al seleccionarlo), notas adhesivas, cuadros de texto y dibujo con lápiz y goma.
-  Las notas y los cuadros se pueden mover, editar y borrar.
+  Las notas y los cuadros se pueden mover, editar y borrar; los cuadros, también cambiar
+  de tamaño y de tamaño de letra. Con el clic derecho se cambia el color de cualquier
+  anotación y se añade un comentario a un resaltado.
 - **Pestañas:** varios PDF abiertos en la misma ventana; cada uno conserva su página,
   zoom y cambios. Las pestañas se reordenan arrastrándolas y se cierran con la ✕, con el
   botón central del ratón o con Ctrl+W.

@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pymupdf
 
-from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE,
+from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE, TEXT_BOX,
                           TEXT_BOX_DEFAULT_SIZE, TEXT_BOX_FONT_SIZE, TEXT_BOX_MIN_SIZE,
-                          AnnotationInfo, Color, MarkupKind, TextSelection, kind_label)
+                          AnnotationInfo, Color, MarkupKind, Rect, TextSelection,
+                          kind_label)
 from .geometry import scale_for_zoom
 from .ink import Point, Stroke, simplify_stroke, stroke_touches
 from .night import night_pixels
@@ -59,6 +60,18 @@ def _same_file(a: Path, b: Path) -> bool:
 def _pale(color: Color) -> Color:
     """Versión muy clara de un color, para fondos sobre los que se lee texto negro."""
     return tuple(0.8 + 0.2 * c for c in color)
+
+
+def _font_size(da: str) -> float:
+    """Tamaño de letra de una cadena DA de PDF (p. ej. «0 0 0 rg /Helv 12 Tf»)."""
+    parts = da.split()
+    for i, part in enumerate(parts):
+        if part == "Tf" and i >= 1:
+            try:
+                return float(parts[i - 1])
+            except ValueError:
+                break
+    return 0.0
 
 
 def _distance(point: pymupdf.Point, rect: pymupdf.Rect) -> float:
@@ -361,7 +374,7 @@ class PdfDocument:
             return annot.xref
 
     def add_text_box(self, index: int, rect: tuple[float, float, float, float], text: str,
-                     color: Color) -> int:
+                     color: Color, font_size: float = TEXT_BOX_FONT_SIZE) -> int:
         """Cuadro de texto en ``rect`` (puntos visibles). Devuelve su xref.
 
         Un recuadro muy pequeño (un clic sin arrastrar) se amplía a un tamaño por defecto.
@@ -381,7 +394,7 @@ class PdfDocument:
             visible = (visible + (dx, dy, dx, dy)) & bounds
             # Sin texto enriquecido el borde va del color del texto; el color elegido, de fondo.
             annot = page.add_freetext_annot(
-                visible * page.derotation_matrix, text, fontsize=TEXT_BOX_FONT_SIZE,
+                visible * page.derotation_matrix, text, fontsize=font_size,
                 text_color=(0, 0, 0), fill_color=_pale(color), border_width=1,
                 rotate=page.rotation)  # que el texto se lea derecho en páginas rotadas
             annot.update()
@@ -466,12 +479,55 @@ class PdfDocument:
         annot = page.load_annot(annot.xref)  # que PyMuPDF lea los trazos nuevos
         annot.update()  # regenera el aspecto y recalcula el recuadro
 
-    def set_annotation_text(self, index: int, xref: int, text: str) -> None:
-        with self._operation("editar texto", index):
+    def set_annotation_text(self, index: int, xref: int, text: str,
+                            font_size: float | None = None) -> None:
+        """Cambia el texto de una nota o cuadro, o el comentario de un resaltado (vacío
+        lo quita). En un cuadro de texto, ``font_size`` cambia también el tamaño de letra."""
+        page = self._doc[index]
+        markup = self._load_annot(page, xref).type[0] in _TEXT_MARKUP_TYPES
+        with self._operation("editar comentario" if markup else "editar texto", index):
+            annot = self._load_annot(page, xref)
+            if text:
+                annot.set_info(content=text)
+            else:  # set_info no hace caso de un texto vacío: quitamos la clave
+                self._doc.xref_set_key(xref, "Contents", "null")
+                annot = self._load_annot(page, xref)
+            if font_size and annot.type[0] == pymupdf.PDF_ANNOT_FREE_TEXT:
+                annot.update(fontsize=font_size)
+            else:
+                annot.update()  # regenera el aspecto; conserva letra y colores
+            self._changed(index)
+
+    def set_annotation_color(self, index: int, xref: int, color: Color) -> None:
+        """Cambia el color de una anotación ya hecha. En los cuadros de texto es el
+        fondo (en versión clara, como al crearlos); en el resto, el color de la marca."""
+        with self._operation(f"cambiar el color de {self._annot_label(index, xref)}", index):
             page = self._doc[index]
             annot = self._load_annot(page, xref)
-            annot.set_info(content=text)
-            annot.update()  # regenera el aspecto; conserva letra y colores
+            if annot.type[0] == pymupdf.PDF_ANNOT_FREE_TEXT:
+                annot.update(fill_color=_pale(color))  # conserva letra, borde y texto
+            else:
+                annot.set_colors(stroke=color)
+                annot.update()
+            self._changed(index)
+
+    def resize_text_box(self, index: int, xref: int, rect: Rect) -> None:
+        """Nuevo recuadro (puntos visibles) para un cuadro de texto. No puede salirse de
+        la página ni quedar más pequeño que ``TEXT_BOX_MIN_SIZE``."""
+        with self._operation("cambiar el tamaño del cuadro de texto", index):
+            page = self._doc[index]
+            annot = self._load_annot(page, xref)
+            if annot.type[0] != pymupdf.PDF_ANNOT_FREE_TEXT:
+                raise ValueError("Solo se puede cambiar el tamaño de un cuadro de texto")
+            bounds = page.rect
+            x0, x1 = sorted((rect[0], rect[2]))
+            y0, y1 = sorted((rect[1], rect[3]))
+            x0, y0 = max(x0, bounds.x0), max(y0, bounds.y0)
+            x1 = min(max(x1, x0 + TEXT_BOX_MIN_SIZE), bounds.x1)
+            y1 = min(max(y1, y0 + TEXT_BOX_MIN_SIZE), bounds.y1)
+            x0, y0 = min(x0, x1 - TEXT_BOX_MIN_SIZE), min(y0, y1 - TEXT_BOX_MIN_SIZE)
+            annot.set_rect(pymupdf.Rect(x0, y0, x1, y1) * page.derotation_matrix)
+            annot.update()  # recoloca el texto en el recuadro nuevo
             self._changed(index)
 
     def move_annotation(self, index: int, xref: int, dx: float, dy: float) -> None:
@@ -540,11 +596,16 @@ class PdfDocument:
             stroke = annot.colors.get("stroke") or None
             rect = annot.rect * page.rotation_matrix
             text = annot.info.get("content", "").strip()
-            if not text and annot.type[0] in _TEXT_MARKUP_TYPES and annot.vertices:
-                text = self._marked_text(self._text_page(index), annot.vertices)
+            comment, font_size = "", 0.0
+            if annot.type[0] in _TEXT_MARKUP_TYPES:  # el texto marcado y, aparte, el comentario
+                comment = text
+                text = (self._marked_text(self._text_page(index), annot.vertices)
+                        if annot.vertices else "")
+            elif annot.type[1] == TEXT_BOX:
+                font_size = _font_size(self._doc.xref_get_key(annot.xref, "DA")[1])
             result.append(AnnotationInfo(index, annot.type[1],
                                          tuple(stroke) if stroke else None,
-                                         tuple(rect), annot.xref, text))
+                                         tuple(rect), annot.xref, text, comment, font_size))
         return result
 
     @staticmethod

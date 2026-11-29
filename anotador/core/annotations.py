@@ -45,11 +45,14 @@ class TextSelection:
 NOTE = "Text"           # nota adhesiva (icono)
 TEXT_BOX = "FreeText"   # cuadro de texto
 MOVABLE_KINDS = frozenset({NOTE, TEXT_BOX})
+# Marcas de texto: pueden llevar un comentario aparte del texto que marcan.
+TEXT_MARKUP_KINDS = frozenset({"Highlight", "Underline", "StrikeOut", "Squiggly"})
 
 NOTE_ICON_SIZE = 16.0      # el icono de nota mide siempre 16 x 16 puntos
 TEXT_BOX_FONT_SIZE = 12.0
 TEXT_BOX_MIN_SIZE = 20.0   # un arrastre más pequeño crea un cuadro de tamaño por defecto
 TEXT_BOX_DEFAULT_SIZE = (180.0, 50.0)
+TEXT_BOX_FONT_SIZES = [8.0, 10.0, 12.0, 14.0, 18.0, 24.0, 32.0]  # en puntos
 
 INK = "Ink"  # dibujo a mano alzada
 # Grosores del lápiz: (nombre para la interfaz, ancho de línea en puntos PDF).
@@ -92,10 +95,25 @@ class AnnotationInfo:
     rect: Rect  # en coordenadas visibles (página ya rotada)
     xref: int = 0  # número de objeto PDF: identifica la anotación hasta que se guarda
     text: str = ""  # contenido de la nota/cuadro, o texto marcado en resaltados
+    comment: str = ""  # comentario de un resaltado, subrayado o tachado
+    font_size: float = 0.0  # tamaño de letra de un cuadro de texto (puntos)
 
     @property
     def movable(self) -> bool:
         return self.kind in MOVABLE_KINDS
+
+    @property
+    def is_text_markup(self) -> bool:
+        return self.kind in TEXT_MARKUP_KINDS
+
+    @property
+    def resizable(self) -> bool:
+        return self.kind == TEXT_BOX
+
+    @property
+    def recolorable(self) -> bool:
+        """Las que crea la app (y las mismas hechas con otros programas)."""
+        return self.kind in TEXT_MARKUP_KINDS or self.kind in (NOTE, TEXT_BOX, INK)
 
     @property
     def label(self) -> str:
