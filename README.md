@@ -82,66 +82,6 @@ desinstalar.
 
 Requisitos: Windows 10 u 11 de 64 bits.
 
-## Desarrollo
-
-Se necesita Windows, [Python](https://www.python.org/downloads/) 3.11 o superior y git.
-
-```powershell
-git clone https://github.com/bamdab7/anotop.at.git
-cd anotop.at
-py -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-
-.venv\Scripts\python.exe main.py             # ejecutar la app
-.venv\Scripts\python.exe -m pytest           # tests
-.venv\Scripts\python.exe tools\build_exe.py  # crear dist\Anotop.at.exe
-```
-
-Se llama a `.venv\Scripts\python.exe` directamente, en lugar de activar el entorno,
-porque la política de scripts de PowerShell suele bloquear `Activate.ps1`.
-
-### Estructura
-
-| Carpeta | Contenido |
-|---|---|
-| `main.py` | Punto de entrada. Acepta un PDF como argumento (así lo abre Windows al hacer doble clic). |
-| `anotador/core/` | Lógica sin interfaz: leer y anotar PDFs con [PyMuPDF](https://pymupdf.readthedocs.io), historial, búsqueda, geometría y actualizaciones. **Sin imports de Qt**, para poder probarla con pytest. |
-| `anotador/ui/` | Ventanas y widgets de Qt ([PySide6](https://doc.qt.io/qtforpython-6/)). Llama a `core`, nunca a PyMuPDF directamente. |
-| `tests/` | Tests de `core`. Los PDFs de prueba se generan dentro de cada test. |
-| `tools/` | Creación del .exe con PyInstaller y notas de cada versión. |
-| `.github/workflows/` | Tests en cada push y publicación de versiones. |
-
-El paquete de Python conserva el nombre `anotador`, de antes del cambio de nombre.
-
-### Decisiones de diseño
-
-- **Anotaciones estándar:** todo se crea con `page.add_*_annot` de PyMuPDF; nunca se
-  dibuja encima de la página ni se «aplana».
-- **Coordenadas:** la pantalla usa píxeles y el PDF puntos (72 por pulgada). La conversión
-  según el zoom está en un solo sitio (`core/geometry.py`). En las páginas rotadas se usan
-  las matrices de rotación de PyMuPDF.
-- **Deshacer** usa el registro de cambios («journal») de MuPDF. Ese registro deja de ser
-  fiable al guardar, así que el documento se reabre tras cada guardado (ver
-  `core/document.py`).
-- **Interfaz en español; código (variables, funciones, clases) en inglés.**
-
-### Probar el .exe sin pantalla
-
-```powershell
-$env:QT_QPA_PLATFORM = "offscreen"
-$env:ANOTADOR_SETTINGS_DIR = "$env:TEMP\anotop-prueba"   # no toca las preferencias reales
-dist\Anotop.at.exe ejemplo.pdf --screenshot captura.png
-```
-
-Con `ANOTADOR_SETTINGS_DIR`, las preferencias se guardan en un archivo de esa carpeta en
-lugar del registro de Windows. También sirve para llevar la app en un USB.
-
-### Publicar una versión
-
-Las versiones se publican automáticamente con GitHub Actions al subir una etiqueta
-`vX.Y.Z`, y cada una lleva en su descripción las novedades escritas en `CHANGELOG.md`.
-Los pasos están en **[docs/PUBLICAR.md](docs/PUBLICAR.md)**.
-
 ## Licencia
 
 [GNU AGPL v3.0](LICENSE). El programa se puede usar, estudiar, modificar y compartir;
