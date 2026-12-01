@@ -9,7 +9,7 @@ import pymupdf
 
 from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE, TEXT_BOX,
                           TEXT_BOX_DEFAULT_SIZE, TEXT_BOX_FONT_SIZE, TEXT_BOX_MIN_SIZE,
-                          AnnotationInfo, Color, MarkupKind, Rect, TextSelection,
+                          AnnotationInfo, Color, MarkupKind, Rect, Selection, TextSelection,
                           kind_label)
 from .geometry import scale_for_zoom
 from .ink import Point, Stroke, simplify_stroke, stroke_touches
@@ -317,22 +317,73 @@ class PdfDocument:
     def select_text(self, index: int, start: tuple[float, float],
                     end: tuple[float, float]) -> TextSelection | None:
         """Palabras completas entre ``start`` y ``end`` (puntos PDF visibles), en orden de lectura."""
+        first, last = self._nearest_word(index, start), self._nearest_word(index, end)
+        if first is None:
+            return None
+        return self._page_selection(index, min(first, last), max(first, last))
+
+    def select_range(self, start_page: int, start: tuple[float, float], end_page: int,
+                     end: tuple[float, float]) -> Selection | None:
+        """Palabras completas desde ``start`` en ``start_page`` hasta ``end`` en
+        ``end_page`` (puntos visibles de cada página), aunque haya páginas en medio.
+        Da igual arrastrar hacia arriba o hacia abajo."""
+        if end_page < start_page:
+            start_page, start, end_page, end = end_page, end, start_page, start
+        if start_page == end_page:
+            part = self.select_text(start_page, start, end)
+            return Selection((part,)) if part is not None else None
+        parts = []
+        for index in range(start_page, end_page + 1):
+            words = self._page_words(index)
+            if not words:
+                continue  # página sin texto (p. ej. una imagen escaneada)
+            first = self._nearest_word(index, start) if index == start_page else 0
+            last = self._nearest_word(index, end) if index == end_page else len(words) - 1
+            parts.append(self._page_selection(index, first, last))
+        return Selection(tuple(parts)) if parts else None
+
+    def select_word(self, index: int, point: tuple[float, float]) -> Selection | None:
+        """La palabra que hay bajo ``point`` (doble clic), o None si no hay ninguna."""
+        found = self._word_at(index, point)
+        if found is None:
+            return None
+        return Selection((self._page_selection(index, found, found),))
+
+    def select_line(self, index: int, point: tuple[float, float]) -> Selection | None:
+        """La línea de texto que hay bajo ``point`` (triple clic), o None."""
+        found = self._word_at(index, point)
+        if found is None:
+            return None
+        words = self._page_words(index)
+        line = (words[found][5], words[found][6])  # (bloque, línea)
+        same = [i for i, w in enumerate(words) if (w[5], w[6]) == line]
+        return Selection((self._page_selection(index, same[0], same[-1]),))
+
+    def _unrotated(self, index: int, point: tuple[float, float]) -> pymupdf.Point:
+        """De coordenadas visibles (página rotada) a las de la página sin rotar."""
+        return pymupdf.Point(point) * self._doc[index].derotation_matrix
+
+    def _nearest_word(self, index: int, point: tuple[float, float]) -> int | None:
         words = self._page_words(index)
         if not words:
             return None
-        page = self._doc[index]
-        # De coordenadas visibles (página rotada) a las de la página sin rotar.
-        derotate = page.derotation_matrix
-        p0 = pymupdf.Point(start) * derotate
-        p1 = pymupdf.Point(end) * derotate
-        rects = [pymupdf.Rect(w[:4]) for w in words]
-        first = min(range(len(words)), key=lambda i: _distance(p0, rects[i]))
-        last = min(range(len(words)), key=lambda i: _distance(p1, rects[i]))
-        if first > last:
-            first, last = last, first
+        p = self._unrotated(index, point)
+        return min(range(len(words)), key=lambda i: _distance(p, pymupdf.Rect(words[i][:4])))
 
+    def _word_at(self, index: int, point: tuple[float, float],
+                 tolerance: float = 1.0) -> int | None:
+        """La palabra bajo ``point`` (con un margen de ``tolerance`` puntos), o None."""
+        p = self._unrotated(index, point)
+        for i, w in enumerate(self._page_words(index)):
+            if _distance(p, pymupdf.Rect(w[:4])) <= tolerance:
+                return i
+        return None
+
+    def _page_selection(self, index: int, first: int, last: int) -> TextSelection:
+        """Selección de las palabras ``first``…``last`` (en orden de lectura) de la página."""
+        words = self._page_words(index)
         lines = _word_lines(words, range(first, last + 1))
-        rotate = page.rotation_matrix
+        rotate = self._doc[index].rotation_matrix
         pdf_rects = tuple(tuple(r) for r, _ in lines)
         visible = tuple(tuple(r * rotate) for r, _ in lines)
         text = "\n".join(" ".join(parts) for _, parts in lines)
@@ -340,23 +391,32 @@ class PdfDocument:
 
     # ---- Anotaciones -------------------------------------------------------
 
-    def add_text_markup(self, selection: TextSelection, kind: MarkupKind, color: Color) -> None:
-        """Crea una anotación PDF estándar (resaltado, subrayado o tachado) sobre la selección."""
-        with self._operation(f"añadir {kind_label(kind.value).lower()}", selection.page):
-            page = self._doc[selection.page]
-            quads = [pymupdf.Rect(r).quad for r in selection.pdf_rects]
-            add = {
-                MarkupKind.HIGHLIGHT: page.add_highlight_annot,
-                MarkupKind.UNDERLINE: page.add_underline_annot,
-                MarkupKind.STRIKEOUT: page.add_strikeout_annot,
-            }[kind]
-            comments = self._clear_markup(page, kind, selection.pdf_rects)
-            annot = add(quads)
-            annot.set_colors(stroke=color)
-            if comments:
-                annot.set_info(content="\n".join(comments))
-            annot.update()
-            self._changed(selection.page)
+    def add_text_markup(self, selection: TextSelection | Selection, kind: MarkupKind,
+                        color: Color) -> None:
+        """Crea una anotación PDF estándar (resaltado, subrayado o tachado) sobre la
+        selección: una por página si abarca varias, que se deshacen de una vez."""
+        parts = selection.parts if isinstance(selection, Selection) else (selection,)
+        pages = [part.page for part in parts]
+        with self._operation(f"añadir {kind_label(kind.value).lower()}", *pages):
+            for part in parts:
+                self._add_markup_on_page(part, kind, color)
+
+    def _add_markup_on_page(self, part: TextSelection, kind: MarkupKind,
+                            color: Color) -> None:
+        page = self._doc[part.page]
+        quads = [pymupdf.Rect(r).quad for r in part.pdf_rects]
+        add = {
+            MarkupKind.HIGHLIGHT: page.add_highlight_annot,
+            MarkupKind.UNDERLINE: page.add_underline_annot,
+            MarkupKind.STRIKEOUT: page.add_strikeout_annot,
+        }[kind]
+        comments = self._clear_markup(page, kind, part.pdf_rects)
+        annot = add(quads)
+        annot.set_colors(stroke=color)
+        if comments:
+            annot.set_info(content="\n".join(comments))
+        annot.update()
+        self._changed(part.page)
 
     def _clear_markup(self, page, kind: MarkupKind, rects) -> list[str]:
         """Quita las marcas de tipo ``kind`` de las palabras dentro de ``rects``.
@@ -725,14 +785,15 @@ class PdfDocument:
         self._update_modified()
 
     @contextmanager
-    def _operation(self, label: str, index: int):
-        """Todo cambio del documento va aquí dentro (MuPDF lo exige para poder deshacerlo)."""
+    def _operation(self, label: str, *indices: int):
+        """Todo cambio del documento va aquí dentro (MuPDF lo exige para poder deshacerlo).
+        ``indices`` son las páginas que cambian."""
         if self._operation_open is not None:  # dentro de un grupo: se suma a ese paso
-            self._operation_open.pages.add(index)
+            self._operation_open.pages.update(indices)
             yield
             return
         self.begin_operation(label)
-        self._operation_open.pages.add(index)
+        self._operation_open.pages.update(indices)
         try:
             yield
         finally:

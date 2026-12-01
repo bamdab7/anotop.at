@@ -5,6 +5,10 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** la selección de texto puede seguir en las páginas siguientes, y se puede
+  resaltar, subrayar o tachar de una vez (Ctrl+Z lo deshace entero). Doble clic selecciona
+  una palabra y triple clic, la línea entera.
+
 - **Mejorado:** con la app ya abierta, al hacer doble clic en otro PDF se abre como
   pestaña nueva en la misma ventana, en vez de abrir otra ventana.
 

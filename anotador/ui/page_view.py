@@ -14,13 +14,13 @@ baja resolución y, encima, se pintan teselas nítidas de la zona visible (ver
 from collections import OrderedDict
 from enum import Enum
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QCursor, QGuiApplication, QImage, QKeySequence, QPainter,
                            QPainterPath, QPalette, QPen, QPixmap, QPointingDevice)
 from PySide6.QtWidgets import QAbstractScrollArea, QMenu, QToolTip
 
 from anotador.core.annotations import (MARKUP_COLORS, PEN_WIDTHS, TEXT_BOX_FONT_SIZES,
-                                       AnnotationInfo, Color, TextSelection)
+                                       AnnotationInfo, Color, Selection)
 from anotador.core.document import PdfDocument
 from anotador.core.geometry import (clamp_zoom, page_pixels, pixels_to_points,
                                     points_to_pixels, zoom_for_pixels, zoom_in, zoom_out,
@@ -175,7 +175,10 @@ class PageView(QAbstractScrollArea):
         self._cache_bytes = 0
         self._current_page = -1
         self._search: SearchResults | None = None
-        self._selection: TextSelection | None = None
+        self._selection: Selection | None = None
+        # Doble clic reciente (momento y posición): un clic más ahí es triple clic.
+        self._double_click_timer = QElapsedTimer()
+        self._double_click_pos: QPointF | None = None
         self._press_page = -1
         self._press_content: QPointF | None = None  # en coordenadas del contenido
         self._drag_content: QPointF | None = None   # posición actual del arrastre
@@ -295,7 +298,7 @@ class PageView(QAbstractScrollArea):
         self.verticalScrollBar().setValue(round(y - MARGIN_PX))
 
     @property
-    def selection(self) -> TextSelection | None:
+    def selection(self) -> Selection | None:
         return self._selection
 
     def clear_selection(self) -> None:
@@ -317,15 +320,17 @@ class PageView(QAbstractScrollArea):
         if bar is None:
             return
         sel = self._selection
-        if (sel is None or self._drag == _Drag.TEXT or self._tool != Tool.SELECT
-                or sel.page not in self._visible_pages()):
+        visible = self._visible_pages()
+        parts = [part for part in sel.parts if part.page in visible] if sel else []
+        if not parts or self._drag == _Drag.TEXT or self._tool != Tool.SELECT:
             bar.hide()
             return
         origin = self._origin()
         area = None
-        for rect in sel.rects:
-            r = self._hit_rect(SearchHit(sel.page, *rect), origin)
-            area = r if area is None else area.united(r)
+        for part in parts:
+            for rect in part.rects:
+                r = self._hit_rect(SearchHit(part.page, *rect), origin)
+                area = r if area is None else area.united(r)
         bar.adjustSize()
         vw, vh = self.viewport().width(), self.viewport().height()
         x = min(max(area.center().x() - bar.width() / 2, 4), vw - bar.width() - 4)
@@ -732,13 +737,16 @@ class PageView(QAbstractScrollArea):
         painter.setBrush(NIGHT_PAPER if self._night else Qt.white)
 
     def _paint_selection(self, painter: QPainter, origin: QPointF) -> None:
-        sel = self._selection
-        if sel is None or sel.page not in self._visible_pages():
+        if self._selection is None:
             return
+        visible = self._visible_pages()
         painter.setPen(Qt.NoPen)
         painter.setBrush(SELECTION_FILL)
-        for x0, y0, x1, y1 in sel.rects:
-            painter.drawRect(self._hit_rect(SearchHit(sel.page, x0, y0, x1, y1), origin))
+        for part in self._selection.parts:
+            if part.page in visible:
+                for x0, y0, x1, y1 in part.rects:
+                    painter.drawRect(self._hit_rect(SearchHit(part.page, x0, y0, x1, y1),
+                                                    origin))
 
     def _paint_annotation_feedback(self, painter: QPainter, origin: QPointF) -> None:
         """Contorno de la anotación marcada, su «fantasma» al moverla y el cuadro nuevo."""
@@ -942,15 +950,38 @@ class PageView(QAbstractScrollArea):
         end = self._content_pos(pos)
         if (end - start).manhattanLength() < DRAG_THRESHOLD_PX:
             return
-        # La selección se queda en la página donde empezó el arrastre.
+        # Puede seguir en otras páginas: hasta la que hay bajo el ratón.
+        end_page = self._layout.page_at_y(end.y())
         a = self._layout.to_page(self._press_page, start.x(), start.y())
-        b = self._layout.to_page(self._press_page, end.x(), end.y())
-        selection = self._doc.select_text(self._press_page, (a.x, a.y), (b.x, b.y))
+        b = self._layout.to_page(end_page, end.x(), end.y())
+        self._set_selection(self._doc.select_range(self._press_page, (a.x, a.y),
+                                                   end_page, (b.x, b.y)))
+
+    def _set_selection(self, selection: Selection | None) -> None:
         if selection != self._selection:
             self._selection = selection
             self.viewport().update()
             self.selectionChanged.emit(selection is not None)
-            self._place_selection_bar()
+        self._place_selection_bar()
+
+    def _select_at(self, pos: QPointF, line: bool) -> bool:
+        """Doble clic (palabra) o triple clic (línea). True si había texto ahí."""
+        content = self._content_pos(pos)
+        page = self._layout.page_at_y(content.y())
+        point = self._page_point(page, content)
+        found = (self._doc.select_line if line else self._doc.select_word)(page, point)
+        if found is not None:
+            self.select_annotation(None)
+            self._set_selection(found)
+        return found is not None
+
+    def _is_triple_click(self, pos: QPointF) -> bool:
+        if self._double_click_pos is None or not self._double_click_timer.isValid():
+            return False
+        near = (pos - self._double_click_pos).manhattanLength() <= 2 * DRAG_THRESHOLD_PX
+        quick = (self._double_click_timer.elapsed()
+                 <= QGuiApplication.styleHints().mouseDoubleClickInterval())
+        return near and quick
 
     def mousePressEvent(self, event) -> None:
         if self._doc is None or not len(self._layout) or self._tablet_active:
@@ -967,6 +998,11 @@ class PageView(QAbstractScrollArea):
             event.accept()
             return
         self.setFocus()
+        if self._tool == Tool.SELECT and self._is_triple_click(event.position()):
+            self._double_click_pos = None
+            if self._select_at(event.position(), line=True):
+                event.accept()
+                return
         self._press_content = self._content_pos(event.position())
         self._drag_content = None
         self._press_page = self._layout.page_at_y(self._press_content.y())
@@ -1063,6 +1099,14 @@ class PageView(QAbstractScrollArea):
                 self._drag = _Drag.NONE
                 self.select_annotation(annot)
                 self.editRequested.emit(annot.page, annot.xref)
+                event.accept()
+                return
+            # Doble clic en el texto: selecciona la palabra (y un clic más, la línea).
+            self._drag = _Drag.NONE
+            self._press_page = -1
+            self._double_click_timer.start()
+            self._double_click_pos = event.position()
+            if self._select_at(event.position(), line=False):
                 event.accept()
                 return
         super().mouseDoubleClickEvent(event)

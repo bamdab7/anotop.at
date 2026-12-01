@@ -1077,7 +1077,11 @@ class MainWindow(QMainWindow):
         if self._apply(lambda: self._doc.add_text_markup(selection, kind,
                                                          self.annotate_bar.color)):
             self.view.clear_selection()
-            self._page_changed(selection.page)
+            *others, last = selection.pages
+            for page in others:  # si abarca varias páginas, todas cambian
+                self.view.refresh_page(page)
+                self.side_panel.refresh_page(page)
+            self._page_changed(last)
 
     def _apply(self, operation):
         """Ejecuta un cambio en el documento; si PyMuPDF falla, avisa y devuelve None."""

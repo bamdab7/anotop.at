@@ -41,6 +41,21 @@ class TextSelection:
     text: str
 
 
+@dataclass(frozen=True)
+class Selection:
+    """Texto seleccionado, quizá entre varias páginas: un trozo por página, en orden."""
+
+    parts: tuple[TextSelection, ...]
+
+    @property
+    def pages(self) -> tuple[int, ...]:
+        return tuple(part.page for part in self.parts)
+
+    @property
+    def text(self) -> str:
+        return "\n".join(part.text for part in self.parts)
+
+
 # Subtipos PDF de las anotaciones que el usuario puede mover y editar.
 NOTE = "Text"           # nota adhesiva (icono)
 TEXT_BOX = "FreeText"   # cuadro de texto
