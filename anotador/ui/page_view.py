@@ -209,6 +209,11 @@ class PageView(QAbstractScrollArea):
         self.setFocusPolicy(Qt.StrongFocus)
         self.viewport().setCursor(Qt.IBeamCursor)
         self.viewport().setMouseTracking(True)  # para cambiar el cursor al pasar por encima
+        # Pellizcar con dos dedos en la pantalla táctil hace zoom. Un solo dedo sigue
+        # funcionando como el ratón (Qt lo convierte en clics y arrastres).
+        self.viewport().setAttribute(Qt.WA_AcceptTouchEvents)
+        self.viewport().grabGesture(Qt.PinchGesture)
+        self._pinch_start_zoom: float | None = None
 
     # ---- API pública -------------------------------------------------------
 
@@ -880,9 +885,49 @@ class PageView(QAbstractScrollArea):
             self.eraseFinished.emit()
 
     def viewportEvent(self, event) -> bool:
-        if event.type() in TABLET_EVENTS and self._tablet_event(event):
+        kind = event.type()
+        if kind in TABLET_EVENTS and self._tablet_event(event):
+            return True
+        if kind == QEvent.Gesture:
+            pinch = event.gesture(Qt.PinchGesture)
+            if pinch is not None:
+                center = self.viewport().mapFromGlobal(pinch.centerPoint().toPoint())
+                self.pinch(pinch.state(), pinch.totalScaleFactor(), QPointF(center))
+                event.accept(pinch)
+                return True
+        if (kind == QEvent.NativeGesture
+                and event.gestureType() == Qt.ZoomNativeGesture):
+            # Touchpads que mandan el pellizco como gesto (el resto lo manda como
+            # Ctrl + rueda, ver wheelEvent). ``value`` es cuánto crece en este paso.
+            if self._doc is not None:
+                self.set_zoom(self._zoom * (1 + event.value()), anchor=event.position())
+            event.accept()
             return True
         return super().viewportEvent(event)
+
+    def pinch(self, state, total_scale: float, center: QPointF) -> None:
+        """Pellizco en la pantalla táctil: ``total_scale`` es cuánto ha crecido la
+        distancia entre los dedos desde que empezó; el zoom crece igual, con el
+        punto entre los dedos quieto."""
+        if self._doc is None:
+            return
+        if state == Qt.GestureStarted or self._pinch_start_zoom is None:
+            self._cancel_gesture()  # el primer dedo pudo empezar a seleccionar
+            self._pinch_start_zoom = self._zoom
+        if total_scale > 0:
+            self.set_zoom(self._pinch_start_zoom * total_scale, anchor=center)
+        if state in (Qt.GestureFinished, Qt.GestureCanceled):
+            self._pinch_start_zoom = None
+
+    def _cancel_gesture(self) -> None:
+        """Olvida un arrastre a medias (sin crear nada)."""
+        if self._drag == _Drag.ERASE:
+            self._stop_erasing()
+        self._drag = _Drag.NONE
+        self._stroke = None
+        self._press_page = -1
+        self._drag_content = None
+        self.viewport().update()
 
     def _tablet_event(self, event) -> bool:
         """Lápiz táctil. Devuelve True si lo gestiona; si no, Qt lo convierte en ratón.
@@ -1187,6 +1232,8 @@ class PageView(QAbstractScrollArea):
 
     def wheelEvent(self, event) -> None:
         if event.modifiers() & Qt.ControlModifier:
+            # El pellizco del touchpad llega así, en pasos pequeños: el zoom crece
+            # poco a poco y sigue a los dedos.
             steps = event.angleDelta().y() / 120
             if steps:
                 self.set_zoom(self._zoom * (WHEEL_ZOOM_FACTOR ** steps), anchor=event.position())
