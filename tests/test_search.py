@@ -160,3 +160,14 @@ def test_phrase_across_lines_gives_one_rect_per_line(accents_pdf):
     assert len(hits) == 2
     assert hits[0].y1 <= hits[1].y0 + 1
     accents_pdf.close()
+
+
+def test_search_data_is_stored_compactly(accents_pdf):
+    """En un libro largo, guardar cada carácter como tupla ocupaba más de 1 GB."""
+    from array import array
+    doc = accents_pdf
+    doc.search_page(0, "cancion")
+    folded, boxes, lines = doc._page_chars(0)
+    assert isinstance(boxes, array) and isinstance(lines, array)
+    assert isinstance(folded._origin, array)
+    assert len(boxes) == 4 * len(lines)  # un recuadro (4 números) por carácter

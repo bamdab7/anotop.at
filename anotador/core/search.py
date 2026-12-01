@@ -5,6 +5,7 @@ búsqueda se puede ir alimentando página a página con ``add`` mientras avanza.
 """
 
 import unicodedata
+from array import array
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -27,10 +28,10 @@ def _fold_char(char: str) -> str:
                    if not unicodedata.combining(part))
 
 
-def _folded_with_origin(chars: list[str]) -> tuple[str, list[int]]:
+def _folded_with_origin(chars: list[str]) -> tuple[str, array]:
     """Texto de ``chars`` preparado con ``fold`` y, para cada carácter resultante, el
     índice del carácter original. Los espacios seguidos cuentan como uno."""
-    text, origin = [], []
+    text, origin = [], array("i")  # array: mucho menos memoria que una lista
     for i, char in enumerate(chars):
         for part in fold(char):
             if part.isspace():

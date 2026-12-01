@@ -1,6 +1,8 @@
 """Acceso a un PDF con PyMuPDF."""
 
+import math
 import os
+from array import array
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +17,9 @@ from .geometry import scale_for_zoom
 from .ink import Point, Stroke, simplify_stroke, stroke_touches
 from .night import night_pixels
 from .search import FoldedText, SearchHit
+
+
+_NO_BOX = (math.nan,) * 4  # carácter sin recuadro (el espacio al final de cada línea)
 
 
 class DocumentError(Exception):
@@ -246,9 +251,9 @@ class PdfDocument:
         for first, last in folded.find(text):
             by_line: dict[int, list[float]] = {}  # recuadro de la coincidencia en cada línea
             for i in range(first, last):
-                box = boxes[i]
-                if box is None:
-                    continue
+                box = boxes[4 * i:4 * i + 4]
+                if math.isnan(box[0]):
+                    continue  # el espacio que separa dos líneas
                 r = by_line.get(lines[i])
                 if r is None:
                     by_line[lines[i]] = list(box)
@@ -261,12 +266,17 @@ class PdfDocument:
                 hits.append(SearchHit(index, r.x0, r.y0, r.x1, r.y1))
         return hits
 
-    def _page_chars(self, index: int) -> tuple[FoldedText, list, list[int]]:
+    def _page_chars(self, index: int) -> tuple[FoldedText, array, array]:
         """Texto de la página preparado para buscar y, por cada carácter (en orden de
-        lectura), su recuadro (sin rotar) y su línea. Al final de cada línea va un espacio sin recuadro, para que una frase
-        partida en dos líneas se encuentre igual."""
+        lectura), su recuadro (sin rotar) y su línea. Al final de cada línea va un
+        espacio sin recuadro (NaN), para que una frase partida en dos líneas se
+        encuentre igual.
+
+        Los recuadros van seguidos, de 4 en 4, en un ``array`` de números: ocupa unas
+        diez veces menos que una lista de tuplas (en un libro largo, decenas de MB
+        en vez de más de 1 GB)."""
         if index not in self._chars:
-            chars, boxes, lines = [], [], []
+            chars, boxes, lines = [], array("f"), array("i")
             # Sin imágenes: solo hace falta el texto (y así se lee más rápido).
             flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
             data = self._text_page(index).get_text("rawdict", flags=flags)
@@ -276,10 +286,10 @@ class PdfDocument:
                     for span in line["spans"]:
                         for char in span["chars"]:
                             chars.append(char["c"])
-                            boxes.append(char["bbox"])
+                            boxes.extend(char["bbox"])
                             lines.append(line_no)
                     chars.append(" ")
-                    boxes.append(None)
+                    boxes.extend(_NO_BOX)
                     lines.append(line_no)
                     line_no += 1
             self._chars[index] = (FoldedText(chars), boxes, lines)

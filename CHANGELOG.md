@@ -13,6 +13,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   pestaña nueva en la misma ventana, en vez de abrir otra ventana.
 - **Mejorado:** el scroll ya no da tirones en documentos con páginas pesadas (escaneos,
   planos): esas páginas se dibujan al dejar de desplazarse.
+- **Corregido:** buscar en documentos muy largos gastaba mucha memoria y podía dejar la
+  app lenta.
 
 ## 1.3.1
 
