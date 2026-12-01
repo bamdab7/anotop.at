@@ -78,8 +78,13 @@ class SingleInstance(QObject):
         return ACK in answer
 
     def close(self) -> None:
+        """Deja de escuchar y suelta el bloqueo (las conexiones abiertas se cortan)."""
+        for socket in list(self._buffers):
+            self._forget(socket)
+            socket.abort()
         if self._server is not None:
             self._server.close()
+            self._server.deleteLater()
             self._server = None
         self._lock.unlock()
 
@@ -90,23 +95,32 @@ class SingleInstance(QObject):
             socket = self._server.nextPendingConnection()
             self._buffers[socket] = b""
             socket.readyRead.connect(lambda s=socket: self._on_ready_read(s))
-            # Cierra la otra copia cuando ha leído la respuesta (si cerrásemos aquí,
-            # la respuesta podría perderse por el camino).
-            socket.disconnected.connect(lambda s=socket: self._buffers.pop(s, None))
-            socket.disconnected.connect(socket.deleteLater)
+            # La conexión la cierra la otra copia cuando ha leído la respuesta (si la
+            # cerrásemos aquí, la respuesta podría perderse por el camino).
+            socket.disconnected.connect(lambda s=socket: self._forget(s))
+
+    def _forget(self, socket: QLocalSocket) -> None:
+        if self._buffers.pop(socket, None) is None:
+            return  # ya olvidada
+        socket.readyRead.disconnect()
+        socket.disconnected.disconnect()
+        socket.deleteLater()
 
     def _on_ready_read(self, socket: QLocalSocket) -> None:
-        data = self._buffers.get(socket, b"") + bytes(socket.readAll())
+        if socket not in self._buffers:
+            return
+        data = self._buffers[socket] + bytes(socket.readAll())
         if b"\n" not in data:
             self._buffers[socket] = data
             return
-        paths = decode_paths(data.split(b"\n", 1)[0])
-        if paths is not None:
-            socket.write(ACK)
-            socket.flush()
-            # Se abren después de contestar: si sale un aviso («no se pudo abrir»),
-            # la otra copia no se queda esperando.
-            QTimer.singleShot(0, lambda p=paths: self.filesReceived.emit(p))
-        else:
-            socket.abort()  # no es de los nuestros
         self._buffers[socket] = b""
+        paths = decode_paths(data.split(b"\n", 1)[0])
+        if paths is None:  # no es de los nuestros
+            self._forget(socket)
+            socket.abort()
+            return
+        socket.write(ACK)
+        socket.flush()
+        # Se abren después de contestar: si sale un aviso («no se pudo abrir»), la
+        # otra copia no se queda esperando.
+        QTimer.singleShot(0, self, lambda p=paths: self.filesReceived.emit(p))
