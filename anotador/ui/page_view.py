@@ -5,12 +5,18 @@ El renderizado se hace fuera del ``paintEvent``, de una imagen en una, para
 que el scroll siga siendo fluido; mientras tanto se pinta la página en blanco
 o, si se acaba de cambiar el zoom, la imagen anterior reescalada.
 
+PyMuPDF no deja hacer nada más mientras dibuja una página (ni siquiera en otro
+hilo), así que una página pesada (un escaneo, un plano) congela la ventana un
+momento. Para que el scroll no dé tirones, la vista mide cuánto tarda cada
+página: mientras se hace scroll, las lentas esperan a que se pare.
+
 Con mucho zoom, la imagen de una página entera ocuparía cientos de MB. Si pasa
 de ``FULL_PAGE_MAX_PIXELS``, de la página se guarda solo una vista previa de
 baja resolución y, encima, se pintan teselas nítidas de la zona visible (ver
 ``anotador.core.tiles``). Lo que se guarda en memoria se limita en MB.
 """
 
+import time
 from collections import OrderedDict
 from enum import Enum
 
@@ -38,6 +44,8 @@ FULL_PAGE_MAX_PIXELS = 16_000_000  # hasta aquí (~48 MB) la página va en una s
 PREVIEW_PIXELS = 4_000_000  # vista previa de una página que va por teselas (~12 MB)
 TILE_MARGIN_PX = 256  # teselas que se preparan algo antes de que entren en la vista
 RERENDER_DELAY_MS = 120  # espera tras un cambio de zoom antes de re-renderizar
+SCROLL_IDLE_MS = 150  # tras este tiempo sin scroll, se considera que se ha parado
+SLOW_RENDER_MS = 50  # una página que tarda más que esto espera a que pare el scroll
 WHEEL_ZOOM_FACTOR = 1.15  # zoom por cada "clic" de la rueda con Ctrl
 # Fondo alrededor de las páginas: gris claro como Papers o Edge; oscuro si Windows
 # usa el tema oscuro o está el modo noche. Las páginas llevan una sombra suave.
@@ -195,6 +203,13 @@ class PageView(QAbstractScrollArea):
         self._night = False
         self._selection_bar = None  # mini barra flotante (la pone la ventana)
 
+        # Cuánto tardó cada página en dibujarse la última vez (ms), para no dibujar
+        # las lentas mientras se hace scroll. Las aún no medidas se suponen tan
+        # lentas como la más lenta medida.
+        self._render_ms: dict[int, float] = {}
+        self._slowest_render_ms = 0.0
+        self._scroll_clock = QElapsedTimer()  # desde el último movimiento de scroll
+
         self._render_timer = QTimer(self)
         self._render_timer.setSingleShot(True)
         self._render_timer.timeout.connect(self._render_next)
@@ -258,6 +273,9 @@ class PageView(QAbstractScrollArea):
         self.set_tool(Tool.SELECT)
         self._cache.clear()
         self._cache_bytes = 0
+        self._render_ms.clear()
+        self._slowest_render_ms = 0.0
+        self._scroll_clock.invalidate()
         self._render_timer.stop()
         if doc is not None and self._fit != FitMode.NONE:
             self._zoom = self._fit_zoom()
@@ -624,12 +642,31 @@ class PageView(QAbstractScrollArea):
         if delay_ms > 0 or not self._render_timer.isActive():
             self._render_timer.start(delay_ms)
 
+    def _scrolling_ms_left(self) -> int:
+        """Si se está haciendo scroll, cuánto falta para darlo por parado (si no, 0)."""
+        if not self._scroll_clock.isValid():
+            return 0
+        return max(0, SCROLL_IDLE_MS - self._scroll_clock.elapsed())
+
+    def _expected_render_ms(self, index: int) -> float:
+        return self._render_ms.get(index, self._slowest_render_ms)
+
+    def _next_render(self, pending: list[tuple]) -> tuple | None:
+        """Lo siguiente que dibujar. Mientras se hace scroll, solo lo rápido."""
+        if not pending:
+            return None
+        if self._scrolling_ms_left() == 0:
+            return pending[0]
+        return next((key for key in pending
+                     if self._expected_render_ms(key[0]) <= SLOW_RENDER_MS), None)
+
     def _render_next(self) -> None:
         if self._doc is None:
             return
         pending = self._pending_renders()
-        if pending:
-            key = pending.pop(0)
+        key = self._next_render(pending)
+        if key is not None:
+            pending.remove(key)
             index, tile = key
             dpr = self.devicePixelRatioF()
             if tile is PAGE_IMAGE:
@@ -637,9 +674,11 @@ class PageView(QAbstractScrollArea):
             else:
                 zoom = self._zoom
                 clip = tile_rect(tile, *page_pixels(*self._doc.page_sizes[index], zoom, dpr))
+            started = time.perf_counter()
             page = self._doc.render_page(index, zoom, dpr, night=self._night, clip=clip)
             image = QImage(page.samples, page.width, page.height, page.stride,
                            QImage.Format_RGB888).copy()
+            self._note_render_time(index, (time.perf_counter() - started) * 1000)
             image.setDevicePixelRatio(dpr)
             self._store(key, _CachedImage(zoom, dpr, image, page.x, page.y))
             self.viewport().update()
@@ -647,8 +686,14 @@ class PageView(QAbstractScrollArea):
         # no tiene nada pendiente.
         waiting = {i for i, _ in pending}
         self._pending_strokes = [s for s in self._pending_strokes if s.page in waiting]
-        if pending:
+        if key is not None and pending:
             self._schedule_render()
+        elif pending:  # solo quedan páginas lentas: cuando pare el scroll
+            self._schedule_render(self._scrolling_ms_left() + 1)
+
+    def _note_render_time(self, index: int, ms: float) -> None:
+        self._render_ms[index] = ms
+        self._slowest_render_ms = max(self._slowest_render_ms, ms)
 
     def _store(self, key: tuple, cached: _CachedImage) -> None:
         """Guarda una imagen y, si se pasa de ``CACHE_BYTES``, tira las menos usadas."""
@@ -1214,6 +1259,7 @@ class PageView(QAbstractScrollArea):
                        lambda: self.deleteRequested.emit(page, xref))
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:
+        self._scroll_clock.start()  # las páginas lentas esperan a que pare
         self.viewport().update()
         self._update_current_page()
         self._place_selection_bar()  # la mini barra acompaña al texto seleccionado
