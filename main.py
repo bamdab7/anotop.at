@@ -6,16 +6,23 @@ Windows llama así al .exe al hacer doble clic en un PDF: ``"Anotop.at.exe" "C:\
 ``--screenshot`` sirve para comprobar el .exe sin mirar la pantalla: abre el PDF,
 espera a que se dibuje, guarda una captura de la ventana y se cierra. Con varios PDF,
 cada uno se abre en su pestaña.
+
+Si la app ya está abierta, los PDF se abren como pestañas en esa ventana y esta
+copia se cierra (salvo con ``--screenshot``, que siempre abre su propia ventana).
 """
 
+import os
 import sys
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from anotador import APP_NAME
+from anotador.core.single_instance import channel_name
 from anotador.ui.app_icon import app_icon
-from anotador.ui.main_window import MainWindow, load_appearance, open_settings
+from anotador.ui.main_window import (SETTINGS_DIR_ENV, MainWindow, load_appearance,
+                                     open_settings)
+from anotador.ui.single_instance import SingleInstance
 from anotador.ui.keyboard import install_altgr_guard
 from anotador.ui.theme import apply_appearance
 
@@ -52,12 +59,19 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
+    instance = None
+    if not screenshot:
+        instance = SingleInstance(channel_name(os.environ.get(SETTINGS_DIR_ENV)))
+        if not instance.try_become_primary() and instance.send_to_primary(pdfs):
+            return 0  # la ventana que ya estaba abierta se encarga
     # Aspecto inspirado en las apps de Apple: el tema y el color que eligió el usuario
     # (por defecto, claro u oscuro según Windows, con acento azul).
     apply_appearance(app, *load_appearance(open_settings()))
     install_altgr_guard(app)  # AltGr+E escribe «€» en los campos en vez de activar la goma
     window = MainWindow()
     window.show()
+    if instance is not None:
+        instance.filesReceived.connect(window.open_from_other_instance)
     opened = all([window.open_file(pdf) for pdf in pdfs])
 
     if screenshot:

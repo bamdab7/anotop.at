@@ -728,6 +728,20 @@ class MainWindow(QMainWindow):
             self.notify(f"Sigues por la página {page + 1}")
         return True
 
+    def open_from_other_instance(self, paths: list[str]) -> None:
+        """PDF que se han abierto con doble clic estando ya abierta la app: van a
+        pestañas de esta ventana, que pasa al frente."""
+        for path in paths:
+            self.open_file(path)
+        self.bring_to_front()
+
+    def bring_to_front(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
     def _show_document(self, view: PageView, doc: PdfDocument) -> None:
         """Pone el documento en su vista. Las diapositivas (páginas apaisadas) se abren
         con «Ajustar a la página»; el resto, con el último ajuste que eligió el usuario."""

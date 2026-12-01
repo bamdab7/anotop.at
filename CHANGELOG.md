@@ -5,6 +5,9 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Mejorado:** con la app ya abierta, al hacer doble clic en otro PDF se abre como
+  pestaña nueva en la misma ventana, en vez de abrir otra ventana.
+
 ## 1.3.1
 
 - **Nuevo:** pestañas. Se pueden abrir varios PDF en la misma ventana y pasar de uno a otro

@@ -34,8 +34,7 @@ UNUSED = [
     "PySide6/Qt6Qml*.dll",
     "PySide6/Qt6VirtualKeyboard.dll",
     "PySide6/Qt6Pdf.dll",               # el PDF lo lee PyMuPDF, no Qt
-    "PySide6/Qt6Network.dll",           # la app no usa la red
-    "PySide6/QtNetwork.pyd",
+    # Qt6Network y QtNetwork SÍ hacen falta: el canal local de «una sola ventana».
     "PySide6/translations",             # la app no carga traducciones de Qt
     "PySide6/plugins/platforminputcontexts",
     "PySide6/plugins/imageformats/qpdf.dll",
