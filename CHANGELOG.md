@@ -5,17 +5,14 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
-- **Mejorado:** el scroll ya no da tirones en documentos con páginas pesadas (escaneos,
-  planos): esas páginas se dibujan al dejar de desplazarse.
-
-- **Nuevo:** zoom pellizcando con dos dedos en la pantalla táctil o en el touchpad.
-
 - **Nuevo:** la selección de texto puede seguir en las páginas siguientes, y se puede
   resaltar, subrayar o tachar de una vez (Ctrl+Z lo deshace entero). Doble clic selecciona
   una palabra y triple clic, la línea entera.
-
+- **Nuevo:** zoom pellizcando con dos dedos en la pantalla táctil o en el touchpad.
 - **Mejorado:** con la app ya abierta, al hacer doble clic en otro PDF se abre como
   pestaña nueva en la misma ventana, en vez de abrir otra ventana.
+- **Mejorado:** el scroll ya no da tirones en documentos con páginas pesadas (escaneos,
+  planos): esas páginas se dibujan al dejar de desplazarse.
 
 ## 1.3.1
 
