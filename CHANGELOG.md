@@ -5,6 +5,9 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** pantalla completa para leer sin barras (F11 o menú Ver). Se sale con F11 o Esc.
+- **Nuevo:** al abrir la app, ofrece volver a abrir los PDF que tenías abiertos al cerrarla.
+
 ## 1.3.2
 
 - **Nuevo:** la selección de texto puede seguir en las páginas siguientes, y se puede

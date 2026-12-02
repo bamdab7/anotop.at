@@ -3,8 +3,8 @@
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
-                               QLabel, QMenu, QSizePolicy, QTabBar, QToolButton, QVBoxLayout,
-                               QWidget)
+                               QLabel, QMenu, QPushButton, QSizePolicy, QTabBar, QToolButton,
+                               QVBoxLayout, QWidget)
 
 TOAST_MS = 2200  # lo que se ve un aviso antes de desvanecerse
 
@@ -213,3 +213,49 @@ class DocumentTabBar(QTabBar):
                                 lambda: self.closeOthersRequested.emit(index))
         others.setEnabled(self.count() > 1)
         menu.exec(self.mapToGlobal(pos))
+
+
+class RestoreTabsBar(QWidget):
+    """Barra fina sobre el documento que ofrece volver a abrir las pestañas de la
+    última vez. No bloquea nada: se puede ignorar o cerrar con la ×."""
+
+    accepted = Signal()
+    dismissed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("restore_bar")
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.label = QLabel(self)
+        self.label.setMinimumWidth(1)  # que no obligue a ensanchar la ventana
+        self.reopen_button = QPushButton("Volver a abrirlos", self)
+        self.reopen_button.setDefault(True)  # azul, como el botón principal
+        self.reopen_button.clicked.connect(self._accept)
+        close_button = QToolButton(self)
+        close_button.setText("×")
+        close_button.setAutoRaise(True)
+        close_button.setToolTip("No, gracias")
+        close_button.clicked.connect(self._dismiss)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 6, 8, 6)
+        layout.setSpacing(8)
+        layout.addStretch(1)
+        layout.addWidget(self.label)
+        layout.addWidget(self.reopen_button)
+        layout.addStretch(1)
+        layout.addWidget(close_button)
+        self.hide()
+
+    def offer(self, count: int) -> None:
+        self.label.setText("La última vez tenías un PDF abierto." if count == 1
+                           else f"La última vez tenías {count} PDF abiertos.")
+        self.reopen_button.setText("Volver a abrirlo" if count == 1 else "Volver a abrirlos")
+        self.show()
+
+    def _accept(self) -> None:
+        self.hide()
+        self.accepted.emit()
+
+    def _dismiss(self) -> None:
+        self.hide()
+        self.dismissed.emit()

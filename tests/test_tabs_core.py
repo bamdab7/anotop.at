@@ -24,3 +24,17 @@ def test_tab_title_marks_unsaved_changes_and_escapes_ampersand():
     assert tab_title("C:/docs/Informe.pdf", False) == "Informe.pdf"
     assert tab_title("C:/docs/Informe.pdf", True) == MODIFIED_MARK + "Informe.pdf"
     assert tab_title("C:/docs/A & B.pdf", False) == "A && B.pdf"
+
+
+def test_tabs_to_restore_skips_missing_and_repeated_files(tmp_path):
+    from anotador.core.tabs import tabs_to_restore
+    a, b, c = (tmp_path / f"{n}.pdf" for n in "abc")
+    a.write_bytes(b"x")
+    c.write_bytes(b"x")
+    paths = [str(a), str(b), str(a), str(c)]  # b ya no existe; a está dos veces
+    assert tabs_to_restore(paths, 3) == ([str(a), str(c)], 1)
+    assert tabs_to_restore(paths, 0) == ([str(a), str(c)], 0)
+    # La activa ya no existe: queda la anterior que sí está.
+    assert tabs_to_restore(paths, 1) == ([str(a), str(c)], 0)
+    assert tabs_to_restore([str(b)], 0) == ([], 0)
+    assert tabs_to_restore([], 0) == ([], 0)

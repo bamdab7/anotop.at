@@ -240,7 +240,8 @@ QMainWindow::separator {{ background: {c.separator}; width: 1px; height: 1px; }}
 
 /* Contenido: una línea fina lo separa de las barras, como en macOS */
 QWidget#central {{ border-top: 1px solid {c.separator}; }}
-QWidget#search_bar {{ background: {c.toolbar}; border-bottom: 1px solid {c.separator}; }}
+QWidget#search_bar, QWidget#restore_bar {{ background: {c.toolbar};
+    border-bottom: 1px solid {c.separator}; }}
 
 /* Pestañas de documentos: planas y redondeadas; la activa, del color de los campos */
 QWidget#tab_row {{ background: {c.toolbar}; border-bottom: 1px solid {c.separator}; }}

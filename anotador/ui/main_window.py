@@ -17,7 +17,7 @@ from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.positions import last_page, remember_page
 from anotador.core.recent import add_recent, recent_labels, remove_recent
-from anotador.core.tabs import find_open, tab_title
+from anotador.core.tabs import find_open, tab_title, tabs_to_restore
 from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_position,
                                           hidden_items)
 
@@ -33,7 +33,8 @@ from .toolbars import CustomizeDialog, ToolBar, ToolbarPrefs
 from .update_dialog import UpdateDialog
 from .windows_dialog import DoubleClickDialog
 from . import theme
-from .widgets import DocumentTabBar, Pill, SegmentedControl, TitleBlock, Toast
+from .widgets import (DocumentTabBar, Pill, RestoreTabsBar, SegmentedControl, TitleBlock,
+                      Toast)
 
 # Dónde se guardan las preferencias (registro de Windows). Son los nombres que tenía la
 # app antes de llamarse Anotop.at: no los cambies o se perderán las preferencias.
@@ -81,6 +82,9 @@ class MainWindow(QMainWindow):
         self._preferred_fit: tuple[FitMode, float] = (FitMode.NONE, 1.0)
         self._auto_fitting = False
         self._closing_for_update = False  # al actualizar ya se preguntó por los cambios
+        # Pantalla completa (F11): si el panel lateral estaba a la vista al entrar.
+        self._side_panel_before_full_screen = False
+        self._maximized_before_full_screen = False
 
         # Una vista por documento abierto (una por pestaña), en el mismo orden que las
         # pestañas. Así cada una conserva su página, zoom y selección. Sin documentos
@@ -112,6 +116,10 @@ class MainWindow(QMainWindow):
         tab_layout.addWidget(self.new_tab_button)
         self.tab_row.hide()
 
+        self.restore_bar = RestoreTabsBar(self)
+        self.restore_bar.accepted.connect(self.restore_tabs)
+        self.restore_bar.dismissed.connect(self._forget_saved_tabs)
+
         self.search_bar = SearchBar(self)
         self.search_bar.hide()
         self.search_bar.current_page_getter = lambda: self.view.current_page
@@ -121,6 +129,7 @@ class MainWindow(QMainWindow):
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
         central_layout.setSpacing(0)
+        central_layout.addWidget(self.restore_bar)
         central_layout.addWidget(self.tab_row)
         central_layout.addWidget(self.search_bar)
         central_layout.addWidget(self.view_stack)
@@ -175,6 +184,7 @@ class MainWindow(QMainWindow):
         self._apply_toolbar_prefs(self._load_toolbar_prefs())
         self._rebuild_recent_menu()
         self._restore_session()
+        self._offer_saved_tabs()
         self._update_ui()
 
     @property
@@ -349,6 +359,13 @@ class MainWindow(QMainWindow):
         self.act_next_page.triggered.connect(
             lambda: self.view.go_to_page(self.view.current_page + 1))
 
+        self.act_full_screen = QAction("&Pantalla completa", self)
+        self.act_full_screen.setCheckable(True)
+        self.act_full_screen.setShortcut(QKeySequence("F11"))
+        self.act_full_screen.setToolTip("Leer a pantalla completa, sin barras (F11; "
+                                        "Esc para salir)")
+        self.act_full_screen.toggled.connect(self.set_full_screen)
+
         self.act_markup = QAction("Herramientas de &marcación", self)
         self.act_markup.setCheckable(True)
         self.act_markup.setShortcut(QKeySequence("Ctrl+Shift+A"))
@@ -412,6 +429,7 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu("&Ver")
         view_menu.addAction(self.act_side_panel)
         view_menu.addAction(self.act_markup)
+        view_menu.addAction(self.act_full_screen)
         view_menu.addSeparator()
         view_menu.addAction(self.act_previous_page)
         view_menu.addAction(self.act_next_page)
@@ -531,7 +549,8 @@ class MainWindow(QMainWindow):
             self.act_side_panel, self.act_zoom_in, self.act_zoom_out, self.act_actual_size,
             self.act_fit_width, self.act_fit_page, self.act_night, self.act_previous_page,
             self.act_next_page, self.act_menu_bar, self.act_markup, self.act_close_tab,
-            self.act_next_tab, self.act_previous_tab, *self.annotate_bar.all_actions()])
+            self.act_next_tab, self.act_previous_tab, self.act_full_screen,
+            *self.annotate_bar.all_actions()])
 
     # ---- Personalizar las barras -------------------------------------------
 
@@ -671,6 +690,43 @@ class MainWindow(QMainWindow):
         if colors is not None:  # barra de título del color de la barra de herramientas
             theme.match_title_bar(self, colors.toolbar, colors.dark)
 
+    # ---- Pantalla completa (F11) ----------------------------------------------
+
+    def set_full_screen(self, on: bool) -> None:
+        """Modo lectura: la ventana ocupa toda la pantalla y se ocultan las barras, las
+        pestañas y el panel lateral. Al salir, todo vuelve a como estaba. Los atajos
+        siguen funcionando (F9 muestra el panel; Ctrl+Mayús+A, las herramientas)."""
+        self.act_full_screen.blockSignals(True)
+        self.act_full_screen.setChecked(on)
+        self.act_full_screen.blockSignals(False)
+        if on == self.isFullScreen():
+            return
+        if on:
+            self._side_panel_before_full_screen = self.side_dock.isVisibleTo(self)
+            self._maximized_before_full_screen = self.isMaximized()
+            for widget in (self.main_bar, self.annotate_bar, self.menuBar(),
+                           self.tab_row, self.side_dock):
+                widget.hide()
+            self.showFullScreen()
+            self.notify("Pulsa F11 o Esc para salir de la pantalla completa")
+        else:
+            if self._maximized_before_full_screen:
+                self.showMaximized()
+            else:
+                self.showNormal()
+            self.main_bar.show()
+            self._apply_toolbar_prefs(self._toolbar_prefs)  # marcación y menús
+            self.tab_row.setVisible(bool(self._views))
+            self.side_dock.setVisible(self._side_panel_before_full_screen)
+        self.view.setFocus()
+
+    def keyPressEvent(self, event) -> None:
+        # La vista deja pasar Esc cuando no lo usa (quitar selección, herramienta…).
+        if event.key() == Qt.Key_Escape and self.isFullScreen():
+            self.set_full_screen(False)
+            return
+        super().keyPressEvent(event)
+
     def notify(self, text: str) -> None:
         """Aviso breve sobre el documento (sustituye a la barra de estado)."""
         self.toast.show_message(text)
@@ -717,7 +773,7 @@ class MainWindow(QMainWindow):
         self._views.insert(index, view)
         self.tab_bar.insertTab(index, tab_title(doc.path, False))
         self.tab_bar.setTabToolTip(index, str(doc.path))
-        self.tab_row.show()
+        self.tab_row.setVisible(not self.isFullScreen())
         self.tab_bar.setCurrentIndex(index)  # ya visible: así el ajuste conoce su tamaño
         self._show_document(view, doc)
         self._active_view = None
@@ -771,7 +827,7 @@ class MainWindow(QMainWindow):
             previous.set_search_results(None)
             previous.release_hidden_images()
         self.view_stack.setCurrentWidget(view)
-        self.tab_row.setVisible(bool(self._views))
+        self.tab_row.setVisible(bool(self._views) and not self.isFullScreen())
         doc = view.document
         self.side_panel.set_document(doc)
         self.side_panel.set_current_page(view.current_page)
@@ -835,6 +891,8 @@ class MainWindow(QMainWindow):
         geometry = self._settings.value("window/geometry")
         if geometry:
             self.restoreGeometry(geometry)  # si la pantalla ya no está, Qt la recoloca
+            if self.isFullScreen():  # se cerró en pantalla completa: se abre normal
+                self.setWindowState(self.windowState() & ~Qt.WindowFullScreen)
         width = self._settings.value("window/side_panel_width", SIDE_PANEL_WIDTH, type=int)
         self.resizeDocks([self.side_dock], [max(width, self.side_panel.minimumWidth())],
                          Qt.Horizontal)
@@ -846,6 +904,43 @@ class MainWindow(QMainWindow):
         self._settings.setValue("window/geometry", self.saveGeometry())
         if self.side_dock.isVisible():
             self._settings.setValue("window/side_panel_width", self.side_dock.width())
+
+    def _save_open_tabs(self) -> None:
+        """Apunta qué PDF quedan abiertos al cerrar, para ofrecerlos la próxima vez.
+        Si no hay ninguno pero no se contestó a la oferta, se conserva la de antes."""
+        if not self._views and self.restore_bar.isVisibleTo(self):
+            return
+        self._settings.setValue("session/open_tabs",
+                                [str(doc.path) for doc in self.documents])
+        self._settings.setValue("session/active_tab", max(self.tab_bar.currentIndex(), 0))
+
+    def _saved_tabs(self) -> tuple[list[str], int]:
+        return tabs_to_restore(self._string_list("session/open_tabs"),
+                               self._settings.value("session/active_tab", 0, type=int))
+
+    def _offer_saved_tabs(self) -> None:
+        """Si al cerrar la app quedaban PDF abiertos, ofrece volver a abrirlos."""
+        paths, _ = self._saved_tabs()
+        if paths:
+            self.restore_bar.offer(len(paths))
+
+    def _forget_saved_tabs(self) -> None:
+        self._settings.remove("session")
+
+    def restore_tabs(self) -> None:
+        """Vuelve a abrir las pestañas de la última vez, en el mismo orden, y deja a la
+        vista la que estaba activa. Las que ya están abiertas no se repiten."""
+        self.restore_bar.hide()
+        paths, active = self._saved_tabs()
+        opened = [path for path in paths if self.open_file(path)]
+        if not opened:
+            return
+        index = find_open([doc.path for doc in self.documents],
+                          paths[active] if paths[active] in opened else opened[-1])
+        if index is not None:
+            self.tab_bar.setCurrentIndex(index)
+        if len(opened) > 1:
+            self.notify(f"Se han vuelto a abrir {len(opened)} PDF")
 
     def _set_last_dir(self, folder) -> None:
         self._last_dir = str(folder)
@@ -939,6 +1034,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self._save_session()
+        self._save_open_tabs()
         while self._views:
             self._remove_tab(len(self._views) - 1)
         super().closeEvent(event)

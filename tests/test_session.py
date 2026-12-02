@@ -58,3 +58,57 @@ def test_window_size_side_panel_and_folder_are_remembered(new_window, make_pdf):
     assert abs(again.side_dock.width() - width) <= 2
     assert again._last_dir == str(path.parent)
 
+
+
+def _names(win):
+    return [doc.path.name for doc in win.documents]
+
+
+def test_offers_to_reopen_the_tabs_left_open(new_window, make_pdf):
+    paths = [make_pdf([(300, 400)] * 3, name=f"doc{i}.pdf") for i in range(3)]
+    win = new_window()
+    assert win.restore_bar.isHidden()  # la primera vez no hay nada que ofrecer
+    for path in paths:
+        win.open_file(path)
+    win.tab_bar.setCurrentIndex(1)
+    win.close()
+    paths[2].unlink()  # un PDF desaparece entre una sesión y otra: no se ofrece
+
+    again = new_window()
+    assert again.restore_bar.isVisible()
+    assert "2 PDF" in again.restore_bar.label.text()
+    again.restore_bar.reopen_button.click()
+    assert again.restore_bar.isHidden()
+    assert _names(again) == ["doc0.pdf", "doc1.pdf"]
+    assert again.tab_bar.currentIndex() == 1  # la que estaba a la vista
+
+
+def test_ignored_offer_is_kept_and_dismissed_offer_is_forgotten(new_window, make_pdf):
+    path = make_pdf([(300, 400)])
+    win = new_window()
+    win.open_file(path)
+    win.close()
+
+    ignored = new_window()
+    assert ignored.restore_bar.isVisible()
+    ignored.close()  # sin contestar ni abrir nada: se vuelve a ofrecer
+
+    dismissed = new_window()
+    assert dismissed.restore_bar.isVisible()
+    assert "un PDF" in dismissed.restore_bar.label.text()
+    dismissed.restore_bar.dismissed.emit()  # la ×
+    dismissed.close()
+
+    assert new_window().restore_bar.isHidden()
+
+
+def test_restoring_does_not_repeat_an_open_tab(new_window, make_pdf):
+    a, b = (make_pdf([(300, 400)], name=f"{n}.pdf") for n in "ab")
+    win = new_window()
+    win.open_file(a)
+    win.open_file(b)
+    win.close()
+    again = new_window()
+    again.open_file(b)  # p. ej. se abrió con doble clic
+    again.restore_tabs()
+    assert sorted(_names(again)) == ["a.pdf", "b.pdf"]

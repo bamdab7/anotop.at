@@ -30,3 +30,18 @@ def tab_title(path, modified: bool) -> str:
     Los «&» se doblan: Qt los usaría como atajo de teclado y no se verían."""
     name = Path(path).name.replace("&", "&&")
     return f"{MODIFIED_MARK}{name}" if modified else name
+
+
+def tabs_to_restore(paths, active: int, exists=os.path.isfile) -> tuple[list[str], int]:
+    """Pestañas de la última sesión que se pueden volver a abrir: sin las que ya no
+    existen ni las repetidas, en el mismo orden. Devuelve también la posición de la
+    que estaba activa entre las que quedan (o la más cercana anterior si ya no está)."""
+    kept: list[str] = []
+    new_active = 0
+    for i, path in enumerate(paths):
+        path = str(path)
+        if exists(path) and find_open(kept, path) is None:
+            kept.append(path)
+        if i == active and kept:
+            new_active = len(kept) - 1
+    return kept, new_active
