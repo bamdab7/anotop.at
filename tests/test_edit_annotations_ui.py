@@ -102,3 +102,40 @@ def test_font_size_from_the_menu_keeps_spaces_and_line_breaks(window, doc):
     assert doc._doc[0].load_annot(box.xref).info["content"].replace("\r", "\n") == text
     window.undo()
     assert doc.annotations(0)[0].font_size != 22
+
+
+def test_annotation_list_menu_can_edit_text_and_comments(window, doc, monkeypatch):
+    from anotador.ui.text_dialog import TextDialog
+    note = doc.add_note(0, (100, 100), "nota vieja", YELLOW)
+    words = doc._page_words(0)
+    doc.add_text_markup(doc.select_text(0, (words[0][0] + 1, words[0][1] + 1),
+                                        (words[-1][2] - 1, words[-1][3] - 1)),
+                        MarkupKind.HIGHLIGHT, YELLOW)
+    window._page_changed(0)
+    panel = window.side_panel
+    asked = []
+
+    def fake_ask(parent, title, text, **kwargs):
+        asked.append(title)
+        return "texto nuevo"
+    monkeypatch.setattr(TextDialog, "ask", staticmethod(fake_ask))
+
+    panel.annotationEditRequested.emit(0, note)
+    by_kind = {a.kind: a for a in doc.annotations(0)}
+    assert by_kind["Text"].text == "texto nuevo"
+    marker = by_kind["Highlight"]
+    panel.annotationCommentRequested.emit(0, marker.xref)
+    assert asked == ["Editar nota", "Añadir comentario"]
+    assert {a.kind: a for a in doc.annotations(0)}["Highlight"].comment == "texto nuevo"
+
+
+
+def test_annotation_list_menu_shows_the_options_of_each_kind(window, doc):
+    doc.add_note(0, (100, 100), "nota", YELLOW)
+    window._page_changed(0)
+    panel = window.side_panel
+    info = panel.annotation_list.item(0).data(Qt.UserRole)
+    texts = [a.text() for a in panel._build_annotation_menu(info).actions()
+             if not a.isSeparator()]
+    assert texts[:2] == ["Ir a la anotación", "Editar texto…"]
+    assert texts[-1].startswith("Borrar")

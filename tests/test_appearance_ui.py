@@ -67,3 +67,21 @@ def test_selected_thumbnail_is_not_tinted(window, make_pdf):
     normal = icon.pixmap(size, QIcon.Normal).toImage()
     selected = icon.pixmap(size, QIcon.Selected).toImage()
     assert normal == selected
+
+
+@pytest.mark.parametrize("chosen, follows", [(ThemeMode.AUTO, True),
+                                             (ThemeMode.LIGHT, False)])
+def test_follows_windows_theme_changes_only_in_auto(window, monkeypatch, chosen, follows):
+    window.apply_appearance(chosen, DEFAULT_ACCENT)
+    monkeypatch.setattr(theme, "system_is_dark", lambda: False)
+    window._on_system_theme_changed()
+    assert not theme.current().dark
+    monkeypatch.setattr(theme, "system_is_dark", lambda: True)  # Windows pasa a oscuro
+    window._on_system_theme_changed(Qt.ColorScheme.Dark)
+    assert theme.current().dark is follows
+
+
+def test_closed_window_stops_following_windows_theme(window):
+    window.close()
+    assert not window._follows_system_theme
+    window.close()  # cerrar otra vez no falla

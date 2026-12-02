@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QAction, QIntValidator, QKeySequence
+from PySide6.QtGui import QAction, QGuiApplication, QIntValidator, QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
@@ -177,6 +177,12 @@ class MainWindow(QMainWindow):
         self.annotate_bar.penChanged.connect(self._set_pen)
         self.side_panel.annotationActivated.connect(self._show_annotation)
         self.side_panel.annotationDeleteRequested.connect(self._delete_annotation)
+        self.side_panel.annotationEditRequested.connect(self._edit_annotation)
+        self.side_panel.annotationCommentRequested.connect(self._edit_comment)
+        # Si Windows pasa de claro a oscuro (o al revés) con la app abierta.
+        QGuiApplication.styleHints().colorSchemeChanged.connect(
+            self._on_system_theme_changed)
+        self._follows_system_theme = True
 
         self._settings = self._open_settings()
         self._setup_view(self._empty_view)
@@ -627,6 +633,15 @@ class MainWindow(QMainWindow):
         """Aplica y guarda el tema y el color de acento, con la app abierta."""
         self._settings.setValue("appearance/theme", mode.value)
         self._settings.setValue("appearance/accent", chosen.key)
+        self._refresh_appearance(mode, chosen)
+
+    def _on_system_theme_changed(self, *_) -> None:
+        """Windows ha cambiado de tema: si el de la app es «Automático», lo sigue."""
+        mode, chosen = self.appearance()
+        if mode == ThemeMode.AUTO:
+            self._refresh_appearance(mode, chosen)
+
+    def _refresh_appearance(self, mode: ThemeMode, chosen: Accent) -> None:
         colors = theme.apply_appearance(QApplication.instance(), mode, chosen)
         # Los iconos se dibujan con el color del tema: hay que volver a pedirlos.
         self._set_action_icons()
@@ -1037,6 +1052,10 @@ class MainWindow(QMainWindow):
         self._save_open_tabs()
         while self._views:
             self._remove_tab(len(self._views) - 1)
+        if self._follows_system_theme:  # una ventana cerrada ya no cambia el tema
+            QGuiApplication.styleHints().colorSchemeChanged.disconnect(
+                self._on_system_theme_changed)
+            self._follows_system_theme = False
         super().closeEvent(event)
 
     # ---- Página actual y zoom ---------------------------------------------

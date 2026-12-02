@@ -168,6 +168,8 @@ class SidePanel(QTabWidget):
     pageRequested = Signal(int, float)  # página y altura en puntos PDF
     annotationActivated = Signal(object)  # AnnotationInfo
     annotationDeleteRequested = Signal(int, int)  # página, xref
+    annotationEditRequested = Signal(int, int)  # texto de una nota o cuadro de texto
+    annotationCommentRequested = Signal(int, int)  # comentario de un resaltado…
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -277,12 +279,28 @@ class SidePanel(QTabWidget):
         item = self.annotation_list.itemAt(pos)
         if item is None:
             return
-        info = item.data(Qt.UserRole)
+        menu = self._build_annotation_menu(item.data(Qt.UserRole))
+        menu.exec(self.annotation_list.viewport().mapToGlobal(pos))
+        menu.deleteLater()  # cada clic derecho crea uno nuevo
+
+    def _build_annotation_menu(self, info) -> QMenu:
         menu = QMenu(self)
         menu.addAction("Ir a la anotación", lambda: self.annotationActivated.emit(info))
+        # Como en el clic derecho sobre la página. Antes se va a ella: así se ve cuál es.
+        if info.movable:
+            menu.addAction("Editar texto…",
+                           lambda: self._show_then(self.annotationEditRequested, info))
+        if info.is_text_markup:
+            menu.addAction("Editar comentario…" if info.comment else "Añadir comentario…",
+                           lambda: self._show_then(self.annotationCommentRequested, info))
+        menu.addSeparator()
         menu.addAction(f"Borrar {info.label.lower()}",
                        lambda: self.annotationDeleteRequested.emit(info.page, info.xref))
-        menu.exec(self.annotation_list.viewport().mapToGlobal(pos))
+        return menu
+
+    def _show_then(self, signal, info) -> None:
+        self.annotationActivated.emit(info)
+        signal.emit(info.page, info.xref)
 
     def refresh_page(self, page: int) -> None:
         self._thumb_model.refresh(page)
