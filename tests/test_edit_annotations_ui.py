@@ -91,3 +91,14 @@ def test_dragging_the_corner_resizes_a_text_box(window, doc):
     assert (x0, y0) == pytest.approx((50, 100), abs=1)
     assert (x1, y1) == pytest.approx((150 + 60, 150 + 30), abs=1)
     assert doc.undo_label == "cambiar el tamaño del cuadro de texto"
+
+
+def test_font_size_from_the_menu_keeps_spaces_and_line_breaks(window, doc):
+    text = "\n  sangría\nfinal  \n"
+    xref = doc.add_text_box(0, (40, 80, 240, 200), text, YELLOW)
+    window.view.fontSizeRequested.emit(0, xref, 22.0)  # lo que lanza el clic derecho
+    box = doc.annotations(0)[0]
+    assert box.font_size == 22
+    assert doc._doc[0].load_annot(box.xref).info["content"].replace("\r", "\n") == text
+    window.undo()
+    assert doc.annotations(0)[0].font_size != 22

@@ -7,6 +7,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 - **Nuevo:** pantalla completa para leer sin barras (F11 o menú Ver). Se sale con F11 o Esc.
 - **Nuevo:** al abrir la app, ofrece volver a abrir los PDF que tenías abiertos al cerrarla.
+- **Corregido:** cambiar el tamaño de letra de un cuadro de texto ya no le quita los
+  espacios ni los saltos de línea del principio y del final.
 
 ## 1.3.2
 

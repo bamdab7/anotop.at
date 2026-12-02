@@ -129,3 +129,16 @@ def test_only_text_boxes_can_be_resized(pdf):
     with pytest.raises(ValueError):
         doc.resize_text_box(0, note, (0, 0, 100, 100))
     doc.close()
+
+
+def test_changing_font_size_keeps_leading_and_trailing_spaces(pdf):
+    doc = PdfDocument(pdf())
+    text = "\n  título\ncon sangría  \n"
+    xref = doc.add_text_box(0, (50, 100, 250, 200), text, YELLOW)
+    doc.set_annotation_text(0, xref, None, font_size=20)  # el texto no se toca
+    doc = reopen(doc)
+    box = doc.annotations(0)[0]
+    assert box.font_size == 20
+    raw = doc._doc[0].load_annot(box.xref).info["content"]
+    assert raw.replace("\r", "\n") == text
+    doc.close()

@@ -1267,6 +1267,8 @@ class MainWindow(QMainWindow):
         if not text:  # se ha vaciado: lo tratamos como borrar
             self._delete_annotation(page, xref)
             return
+        if text == info.text:  # solo cambia la letra: el texto se queda tal cual
+            text = None
         if self._apply(lambda: self._doc.set_annotation_text(page, xref, text, size)):
             self._page_changed(page, xref)
 
@@ -1295,7 +1297,7 @@ class MainWindow(QMainWindow):
         info = self._find_annotation(page, xref)
         if info is None or info.font_size == size:
             return
-        if self._apply(lambda: self._doc.set_annotation_text(page, xref, info.text, size)):
+        if self._apply(lambda: self._doc.set_annotation_text(page, xref, None, size)):
             self._page_changed(page, xref)
 
     def _resize_text_box(self, page: int, xref: int, rect) -> None:

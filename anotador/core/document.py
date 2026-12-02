@@ -592,17 +592,19 @@ class PdfDocument:
         annot = page.load_annot(annot.xref)  # que PyMuPDF lea los trazos nuevos
         annot.update()  # regenera el aspecto y recalcula el recuadro
 
-    def set_annotation_text(self, index: int, xref: int, text: str,
+    def set_annotation_text(self, index: int, xref: int, text: str | None,
                             font_size: float | None = None) -> None:
         """Cambia el texto de una nota o cuadro, o el comentario de un resaltado (vacío
-        lo quita). En un cuadro de texto, ``font_size`` cambia también el tamaño de letra."""
+        lo quita). En un cuadro de texto, ``font_size`` cambia también el tamaño de letra.
+        Con ``text=None`` el texto se queda tal cual, con sus espacios y saltos de línea
+        del principio y del final (la lista de anotaciones lo muestra recortado)."""
         page = self._doc[index]
         markup = self._load_annot(page, xref).type[0] in _TEXT_MARKUP_TYPES
         with self._operation("editar comentario" if markup else "editar texto", index):
             annot = self._load_annot(page, xref)
             if text:
                 annot.set_info(content=text)
-            else:  # set_info no hace caso de un texto vacío: quitamos la clave
+            elif text is not None:  # set_info no hace caso de un texto vacío: quitamos la clave
                 self._doc.xref_set_key(xref, "Contents", "null")
                 annot = self._load_annot(page, xref)
             if font_size and annot.type[0] == pymupdf.PDF_ANNOT_FREE_TEXT:
