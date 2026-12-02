@@ -5,16 +5,18 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+## 1.4.0
+
+- **Nuevo:** pantalla completa para leer sin barras (F11 o menú Ver). Se sale con F11 o Esc.
+- **Nuevo:** al abrir la app, ofrece volver a abrir los PDF que tenías abiertos al cerrarla.
+- **Nuevo:** desde la lista «Anotaciones» (clic derecho) se puede editar el texto de una
+  nota o cuadro de texto y el comentario de un resaltado, no solo borrarlos.
 - **Nuevo:** «Ayuda › Informar de un problema…» abre en GitHub un formulario ya preparado
   para avisar de un error o proponer una idea.
 - **Nuevo:** si la app tiene un error inesperado, avisa en vez de fallar en silencio y
   ofrece informar de él.
-- **Nuevo:** desde la lista «Anotaciones» (clic derecho) se puede editar el texto de una
-  nota o cuadro de texto y el comentario de un resaltado, no solo borrarlos.
 - **Mejorado:** con el tema «Automático», la app cambia entre claro y oscuro en cuanto
   lo hace Windows, sin tener que reiniciarla.
-- **Nuevo:** pantalla completa para leer sin barras (F11 o menú Ver). Se sale con F11 o Esc.
-- **Nuevo:** al abrir la app, ofrece volver a abrir los PDF que tenías abiertos al cerrarla.
 - **Corregido:** cambiar el tamaño de letra de un cuadro de texto ya no le quita los
   espacios ni los saltos de línea del principio y del final.
 
