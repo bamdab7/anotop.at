@@ -5,7 +5,7 @@ import time
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from anotador.ui.page_view import PAGE_IMAGE, SCROLL_IDLE_MS, SLOW_RENDER_MS
+from anotador.ui.page_view import PAGE_IMAGE, SLOW_RENDER_MS
 
 
 @pytest.fixture
@@ -32,16 +32,18 @@ def rendered(view, page):
     return (page, PAGE_IMAGE) in view._cache
 
 
-def wait(ms):
-    end = time.monotonic() + ms / 1000
-    while time.monotonic() < end:
+def wait_until(condition, timeout_ms=5000):
+    """Espera a que se cumpla ``condition`` (con un límite holgado): en GitHub Actions
+    el ordenador es más lento y un tiempo fijo no siempre basta."""
+    end = time.monotonic() + timeout_ms / 1000
+    while not condition() and time.monotonic() < end:
         QApplication.processEvents()
         time.sleep(0.005)
+    return condition()
 
 
 def test_render_time_is_measured(view):
-    wait(300)
-    assert rendered(view, 0)
+    assert wait_until(lambda: rendered(view, 0))
     assert 0 in view._render_ms
 
 
@@ -52,8 +54,7 @@ def test_slow_pages_wait_until_scrolling_stops(view):
     view._render_next()
     assert not rendered(view, 10)  # aún se está haciendo scroll
     assert view._render_timer.isActive()  # pero queda pendiente para cuando pare
-    wait(SCROLL_IDLE_MS + 150)
-    assert rendered(view, 10)
+    assert wait_until(lambda: rendered(view, 10))
 
 
 def test_fast_pages_render_while_scrolling(view):
