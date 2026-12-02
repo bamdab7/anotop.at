@@ -1,0 +1,24 @@
+# Plantilla para proponer mejoras. La app la abre desde «Ayuda › Informar de un
+# problema…» rellenando el campo «version» (ver anotador/core/report.py).
+name: Tengo una idea
+description: Proponer una función nueva o una mejora
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Qué te gustaría?
+      placeholder: Poder exportar los resaltados a un archivo de texto.
+    validations:
+      required: true
+  - type: textarea
+    id: para-que
+    attributes:
+      label: ¿Para qué lo usarías?
+      description: Contar el caso ayuda a encontrar la mejor forma de hacerlo.
+  - type: textarea
+    id: version
+    attributes:
+      label: Versión y sistema
+      description: La app lo rellena sola. Si no, está en «Ayuda › Acerca de».

@@ -1,0 +1,46 @@
+# Plantilla para informar de errores. La app abre este formulario ya relleno desde
+# «Ayuda › Informar de un problema…»: los «id» de los campos (version, detalles) los
+# usa anotador/core/report.py, no los cambies sin cambiarlos también allí.
+name: Algo no funciona
+description: Informar de un error de Anotop.at
+title: "[Error] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. Cuanto más concreto, más fácil es arreglarlo.
+        **No adjuntes PDF con datos personales**: si el problema depende de un documento, describe cómo es (escaneado, muchas páginas, con contraseña…).
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué ha pasado?
+      placeholder: Al resaltar un texto en la página 3, la app se cierra.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: ¿Cómo se repite?
+      description: Los pasos para que vuelva a pasar, si los sabes.
+      placeholder: |
+        1. Abrir un PDF escaneado
+        2. Elegir la herramienta de resaltar
+        3. …
+  - type: textarea
+    id: esperado
+    attributes:
+      label: ¿Qué esperabas que pasara?
+  - type: textarea
+    id: version
+    attributes:
+      label: Versión y sistema
+      description: La app lo rellena sola. Si no, está en «Ayuda › Acerca de».
+    validations:
+      required: true
+  - type: textarea
+    id: detalles
+    attributes:
+      label: Detalles técnicos
+      description: Si la app avisó de un error, el detalle va aquí (lo rellena ella).
+      render: text

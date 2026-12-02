@@ -17,12 +17,14 @@ from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.positions import last_page, remember_page
 from anotador.core.recent import add_recent, recent_labels, remove_recent
+from anotador.core.report import LOG_FILE_NAME
 from anotador.core.tabs import find_open, tab_title, tabs_to_restore
 from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_position,
                                           hidden_items)
 
 from .annotate_toolbar import AnnotateToolBar
 from .appearance_dialog import AppearanceDialog
+from .crash import log_folder
 from .icons import icon
 from .page_view import FitMode, PageView
 from .selection_bar import SelectionBar
@@ -30,6 +32,7 @@ from .text_dialog import TextDialog
 from .search_bar import SearchBar
 from .side_panel import SidePanel
 from .toolbars import CustomizeDialog, ToolBar, ToolbarPrefs
+from .report_dialog import ReportDialog
 from .update_dialog import UpdateDialog
 from .windows_dialog import DoubleClickDialog
 from . import theme
@@ -387,6 +390,10 @@ class MainWindow(QMainWindow):
         self.act_updates = QAction("Buscar &actualizaciones…", self)
         self.act_updates.triggered.connect(self.show_update_dialog)
 
+        self.act_report = QAction("&Informar de un problema…", self)
+        self.act_report.setToolTip("Avisar de un error o proponer una mejora en GitHub")
+        self.act_report.triggered.connect(self.show_report_dialog)
+
         self.act_about = QAction(f"Acerca de {APP_NAME}", self)
         self.act_about.triggered.connect(self.show_about)
 
@@ -456,6 +463,7 @@ class MainWindow(QMainWindow):
 
         help_menu = self.menuBar().addMenu("Ay&uda")
         help_menu.addAction(self.act_updates)
+        help_menu.addAction(self.act_report)
         help_menu.addSeparator()
         help_menu.addAction(self.act_about)
 
@@ -659,6 +667,10 @@ class MainWindow(QMainWindow):
 
     def show_double_click_dialog(self) -> None:
         DoubleClickDialog(self).exec()
+
+    def show_report_dialog(self) -> None:
+        log = log_folder() / LOG_FILE_NAME
+        ReportDialog(self, log_path=log if log.exists() else None).exec()
 
     def show_update_dialog(self) -> None:
         UpdateDialog(self, before_install=self._confirm_discard_all,

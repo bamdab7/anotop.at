@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication
 from anotador import APP_NAME
 from anotador.core.single_instance import channel_name
 from anotador.ui.app_icon import app_icon
+from anotador.ui.crash import CrashHandler
 from anotador.ui.main_window import (SETTINGS_DIR_ENV, MainWindow, load_appearance,
                                      open_settings)
 from anotador.ui.single_instance import SingleInstance
@@ -59,6 +60,10 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
+    window = None
+    # Errores inesperados: al registro y aviso «Algo ha fallado» (en el .exe no se
+    # verían). Con --screenshot no hay nadie mirando: solo se apuntan.
+    CrashHandler(lambda: window, show_dialog=not screenshot).install()
     instance = None
     if not screenshot:
         instance = SingleInstance(channel_name(os.environ.get(SETTINGS_DIR_ENV)))

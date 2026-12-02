@@ -133,6 +133,13 @@ salir de él, actualiza a mano una vez:
 Así se conservan tus preferencias, tus archivos recientes y el doble clic en los PDF. Las
 siguientes actualizaciones ya se instalarán solas.
 
+**Me ha salido el aviso «Algo ha fallado» o he encontrado otro problema.**
+Pulsa **Abrir en GitHub** en el aviso, o entra en **Ayuda › Informar de un problema…**.
+Se abre una página con el formulario ya preparado: cuenta qué estabas haciendo y envíalo.
+Hace falta una cuenta de GitHub (es gratis). Si no tienes, pulsa **Copiar la información**
+y mándasela a quien te pasó el programa. Por si acaso, guarda tu trabajo con
+*Guardar como* en otro archivo.
+
 **Después de actualizar, el programa no se vuelve a abrir solo.**
 La actualización sí se ha instalado: ábrelo tú con doble clic y ya tendrás la versión
 nueva. Pasa al actualizar desde las versiones 1.1.0 y 1.2.0, por un fallo que está
