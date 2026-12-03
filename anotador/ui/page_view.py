@@ -33,7 +33,7 @@ from anotador.core.geometry import (clamp_zoom, page_pixels, pixels_to_points,
                                     zoom_to_fit_page, zoom_to_fit_width)
 from anotador.core.layout import MARGIN_PX, DocumentPoint, PageLayout
 from anotador.core.night import NIGHT_DARK, night_color
-from anotador.core.tiles import TILE_PX, tile_rect, tiles_in_view
+from anotador.core.tiles import tile_rect, tiles_in_view
 
 from . import theme
 from .icons import swatch_icon

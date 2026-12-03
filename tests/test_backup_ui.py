@@ -130,3 +130,37 @@ def test_recovered_copy_survives_a_second_crash(make_window, pdf):
     third = make_window(recover=True)
     third.open_file(pdf)
     assert [a.text for a in third._doc.annotations(0)] == ["sin guardar"]
+
+
+def test_switching_tabs_does_not_rewrite_an_up_to_date_copy(make_window, pdf, make_pdf):
+    win = make_window()
+    win.open_file(pdf)
+    add_note(win)
+    win._write_backups()
+    win.open_file(make_pdf([(300, 400)], name="otro.pdf"))
+    win.tab_bar.setCurrentIndex(0)  # vuelve al documento con la copia ya hecha
+    assert not win._backup_pending
+    add_note(win, "otra más")  # un cambio de verdad sí la pide
+    assert win._backup_pending == {win._doc}
+
+
+def test_after_a_crash_the_open_tabs_are_offered(make_window, pdf, make_pdf):
+    other = make_pdf([(300, 400)], name="otro.pdf")
+    first = make_window()
+    first.open_file(pdf)
+    first.open_file(other)
+    first.close_tab(1)
+    crash(first)  # sin pasar por closeEvent, que es donde se apuntaban
+    win = make_window()
+    assert win.restore_bar.isVisibleTo(win)
+    assert win._saved_tabs() == ([str(pdf)], 0)
+
+
+def test_closing_normally_still_remembers_the_tabs(make_window, pdf, make_pdf):
+    first = make_window()
+    first.open_file(pdf)
+    first.open_file(make_pdf([(300, 400)], name="otro.pdf"))
+    first.close()
+    win = make_window()
+    paths, active = win._saved_tabs()
+    assert len(paths) == 2 and active == 1

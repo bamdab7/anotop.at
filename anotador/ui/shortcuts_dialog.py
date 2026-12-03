@@ -23,11 +23,12 @@ def action_keys(action: QAction) -> str:
 
 
 def action_rows(actions) -> list[tuple[str, str]]:
-    """Filas de las acciones que tienen atajo, sin repetir y en el orden recibido."""
+    """Filas de las acciones visibles que tienen atajo, sin repetir y en orden."""
     rows, seen = [], set()
     for action in actions:
         keys = action_keys(action)
-        if action.isSeparator() or action.menu() is not None or not keys or action in seen:
+        if (action.isSeparator() or action.menu() is not None or not action.isVisible()
+                or not keys or action in seen):
             continue
         seen.add(action)
         rows.append((clean_label(action.iconText() or action.text()), keys))

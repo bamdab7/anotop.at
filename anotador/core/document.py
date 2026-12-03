@@ -199,6 +199,7 @@ class PdfDocument:
         # recuperada): aunque se deshaga todo, hay cambios que aún no están en ``path``.
         self._unsaved_base = source is not None
         self.modified = self._unsaved_base  # hay anotaciones sin guardar
+        self.revision = 0  # sube con cada cambio, deshacer o rehacer (copias de seguridad)
         self._words: dict[int, list] = {}
         self._chars: dict[int, tuple] = {}  # caracteres de cada página, para buscar
         self._annots: dict[int, list[AnnotationInfo]] = {}  # caché por página
@@ -726,6 +727,7 @@ class PdfDocument:
 
     def _changed(self, index: int) -> None:
         self.modified = True
+        self.revision += 1
         self._annots.pop(index, None)
         self._inks.pop(index, None)
         self._display_lists.pop(index, None)
@@ -893,6 +895,7 @@ class PdfDocument:
         return step
 
     def _after_history_move(self) -> None:
+        self.revision += 1
         self._annots.clear()
         self._inks.clear()
         self._display_lists.clear()

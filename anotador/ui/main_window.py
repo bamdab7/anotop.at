@@ -103,11 +103,12 @@ class MainWindow(QMainWindow):
         self._preferred_fit: tuple[FitMode, float] = (FitMode.NONE, 1.0)
         self._auto_fitting = False
         self._closing_for_update = False  # al actualizar ya se preguntó por los cambios
+        self._closing = False  # cerrando la ventana: las pestañas se quitan, no se cierran
         self._shortcuts_dialog: ShortcutsDialog | None = None
         # Copias de seguridad (ver core/backup.py): documentos con cambios aún sin
-        # copiar, y de qué ruta tiene copia cada documento.
+        # copiar, y de cada documento con copia, su ruta y en qué cambio se hizo.
         self._backup_pending: set[PdfDocument] = set()
-        self._backed_up: dict[PdfDocument, Path] = {}
+        self._backed_up: dict[PdfDocument, tuple[Path, int]] = {}
         self._backup_timer = QTimer(self)
         self._backup_timer.setSingleShot(True)
         self._backup_timer.setInterval(BACKUP_DELAY_MS)
@@ -878,6 +879,7 @@ class MainWindow(QMainWindow):
             self.notify(f"Sigues por la página {page + 1}")
         if doc in self._backed_up:
             self.notify("Anotaciones recuperadas. Pulsa Guardar para conservarlas en el PDF")
+        self._remember_open_tabs()
         return True
 
     # ---- Copias de seguridad ---------------------------------------------------
@@ -899,7 +901,7 @@ class MainWindow(QMainWindow):
                     f"La copia de seguridad de «{Path(path).name}» está dañada: se abre "
                     f"el PDF tal como estaba guardado.\n\n{exc}")
             else:
-                self._backed_up[doc] = doc.path  # la copia sigue valiendo hasta guardar
+                self._backed_up[doc] = (doc.path, doc.revision)  # vale hasta guardar
                 return doc
         if backup is not None:
             delete_backup(folder, path)
@@ -937,10 +939,12 @@ class MainWindow(QMainWindow):
         segundos; si no (se ha guardado o deshecho todo), se borra la que hubiera."""
         if doc is None:
             return
-        old = self._backed_up.get(doc)
-        if old is not None and (not doc.modified or old != doc.path):
-            delete_backup(self._backup_folder(), old)  # p. ej. tras «Guardar como»
+        path, revision = self._backed_up.get(doc, (None, None))
+        if path is not None and (not doc.modified or path != doc.path):
+            delete_backup(self._backup_folder(), path)  # p. ej. tras «Guardar como»
             del self._backed_up[doc]
+        elif revision == doc.revision:
+            return  # la copia ya está al día (p. ej. solo se ha cambiado de pestaña)
         if doc.modified:
             self._backup_pending.add(doc)
             self._backup_timer.start()  # vuelve a contar: se copia cuando hay calma
@@ -960,7 +964,7 @@ class MainWindow(QMainWindow):
                                  datetime.now())
                 except (OSError, DocumentError):
                     continue  # sin copia esta vez (¿disco lleno?): no se molesta
-                self._backed_up[doc] = doc.path
+                self._backed_up[doc] = (doc.path, doc.revision)
 
     def _forget_backup(self, doc: PdfDocument) -> None:
         """Al cerrar un documento (guardado o descartando sus cambios a propósito)."""
@@ -1021,9 +1025,11 @@ class MainWindow(QMainWindow):
         self._show_fit_mode(view.fit_mode)
         self._update_ui()
         view.setFocus()
+        self._remember_open_tabs()  # cuál es la activa
 
     def _on_tab_moved(self, source: int, target: int) -> None:
         self._views.insert(target, self._views.pop(source))
+        self._remember_open_tabs()
 
     def _cycle_tab(self, step: int) -> None:
         count = self.tab_bar.count()
@@ -1041,6 +1047,7 @@ class MainWindow(QMainWindow):
             if not self._confirm_discard_changes():
                 return False
         self._remove_tab(index)
+        self._remember_open_tabs()
         return True
 
     def _remove_tab(self, index: int) -> None:
@@ -1098,6 +1105,13 @@ class MainWindow(QMainWindow):
         self._settings.setValue("session/open_tabs",
                                 [str(doc.path) for doc in self.documents])
         self._settings.setValue("session/active_tab", max(self.tab_bar.currentIndex(), 0))
+
+    def _remember_open_tabs(self) -> None:
+        """Apunta las pestañas en cuanto cambian, no solo al cerrar: si la app se cierra
+        de golpe, la próxima vez también se ofrecen (y al abrirlas, recuperar lo que no
+        se guardó). Mientras se ofrecen las de la vez anterior, no se tocan."""
+        if not self._closing and not self.restore_bar.isVisibleTo(self):
+            self._save_open_tabs()
 
     def _saved_tabs(self) -> tuple[list[str], int]:
         return tabs_to_restore(self._string_list("session/open_tabs"),
@@ -1218,6 +1232,7 @@ class MainWindow(QMainWindow):
         if not self._closing_for_update and not self._confirm_discard_all():
             event.ignore()
             return
+        self._closing = True
         self._save_session()
         self._save_open_tabs()
         while self._views:
