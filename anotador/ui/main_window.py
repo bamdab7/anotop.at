@@ -18,6 +18,7 @@ from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
 from anotador.core.positions import last_page, remember_page
 from anotador.core.recent import add_recent, recent_labels, remove_recent
 from anotador.core.report import LOG_FILE_NAME
+from anotador.core.shortcuts import clean_label
 from anotador.core.tabs import find_open, tab_title, tabs_to_restore
 from anotador.core.toolbar_layout import (AnnotationBarPosition, annotation_position,
                                           hidden_items)
@@ -33,6 +34,7 @@ from .search_bar import SearchBar
 from .side_panel import SidePanel
 from .toolbars import CustomizeDialog, ToolBar, ToolbarPrefs
 from .report_dialog import ReportDialog
+from .shortcuts_dialog import Section, ShortcutsDialog, action_rows
 from .update_dialog import UpdateDialog
 from .windows_dialog import DoubleClickDialog
 from . import theme
@@ -55,6 +57,17 @@ ACTION_ICONS = {"side_panel": "side_panel", "open": "open", "save": "save",
                 "find": "find", "night": "night", "copy": "copy", "customize": "settings",
                 "markup": "markup"}  # acción (self.act_…) → icono
 FIT_PAGE_TEXT = "Ajustar a la página"
+# Teclas que no están en ningún menú (las gestiona la vista de la página o la ventana).
+OTHER_SHORTCUTS = [
+    ("Página anterior / siguiente", "← / →"),
+    ("Primera página / última página", "Inicio / Fin"),
+    ("Acercar o alejar", "Ctrl + rueda, o pellizcar"),
+    ("Borrar la anotación seleccionada", "Supr"),
+    ("Soltar la herramienta o la selección", "Esc"),
+    ("Salir de pantalla completa", "Esc"),
+    ("Aceptar al escribir una nota o un cuadro", "Ctrl+Intro"),
+    ("Seleccionar una palabra / una línea", "Doble clic / triple clic"),
+]
 SIDE_PANEL_WIDTH = 200  # ancho del panel lateral la primera vez (px)
 
 
@@ -85,6 +98,7 @@ class MainWindow(QMainWindow):
         self._preferred_fit: tuple[FitMode, float] = (FitMode.NONE, 1.0)
         self._auto_fitting = False
         self._closing_for_update = False  # al actualizar ya se preguntó por los cambios
+        self._shortcuts_dialog: ShortcutsDialog | None = None
         # Pantalla completa (F11): si el panel lateral estaba a la vista al entrar.
         self._side_panel_before_full_screen = False
         self._maximized_before_full_screen = False
@@ -394,6 +408,11 @@ class MainWindow(QMainWindow):
         self.act_report.setToolTip("Avisar de un error o proponer una mejora en GitHub")
         self.act_report.triggered.connect(self.show_report_dialog)
 
+        self.act_shortcuts = QAction("Atajos de &teclado", self)
+        self.act_shortcuts.setShortcut(QKeySequence("F1"))
+        self.act_shortcuts.setToolTip("Ver todos los atajos de teclado (F1)")
+        self.act_shortcuts.triggered.connect(self.show_shortcuts_dialog)
+
         self.act_about = QAction(f"Acerca de {APP_NAME}", self)
         self.act_about.triggered.connect(self.show_about)
 
@@ -462,6 +481,8 @@ class MainWindow(QMainWindow):
         view_menu.addAction(self.act_menu_bar)
 
         help_menu = self.menuBar().addMenu("Ay&uda")
+        help_menu.addAction(self.act_shortcuts)
+        help_menu.addSeparator()
         help_menu.addAction(self.act_updates)
         help_menu.addAction(self.act_report)
         help_menu.addSeparator()
@@ -563,7 +584,7 @@ class MainWindow(QMainWindow):
             self.act_side_panel, self.act_zoom_in, self.act_zoom_out, self.act_actual_size,
             self.act_fit_width, self.act_fit_page, self.act_night, self.act_previous_page,
             self.act_next_page, self.act_menu_bar, self.act_markup, self.act_close_tab,
-            self.act_next_tab, self.act_previous_tab, self.act_full_screen,
+            self.act_next_tab, self.act_previous_tab, self.act_full_screen, self.act_shortcuts,
             *self.annotate_bar.all_actions()])
 
     # ---- Personalizar las barras -------------------------------------------
@@ -671,6 +692,37 @@ class MainWindow(QMainWindow):
     def show_report_dialog(self) -> None:
         log = log_folder() / LOG_FILE_NAME
         ReportDialog(self, log_path=log if log.exists() else None).exec()
+
+    def shortcut_sections(self) -> list[Section]:
+        """Los atajos de la app, agrupados como en los menús. Se leen de las propias
+        acciones, así que no hay que mantener una lista aparte."""
+        sections = []
+        for menu_action in self.menuBar().actions():
+            menu = menu_action.menu()
+            rows = action_rows(menu.actions()) if menu is not None else []
+            if rows:
+                sections.append((clean_label(menu.title()), rows))
+        bar = self.annotate_bar
+        sections.insert(2, ("Anotar", [
+            *((f"{label} el texto seleccionado", keys)
+              for label, keys in action_rows(bar.markup_actions.values())),
+            *action_rows(bar.tool_actions.values())]))
+        sections.append(("Otras teclas y gestos", OTHER_SHORTCUTS))
+        return sections
+
+    def show_shortcuts_dialog(self) -> None:
+        """Sin bloquear la ventana: se pueden probar los atajos con la lista abierta."""
+        if self._shortcuts_dialog is not None and self._shortcuts_dialog.isVisible():
+            self._shortcuts_dialog.raise_()
+            self._shortcuts_dialog.activateWindow()
+            return
+        self._shortcuts_dialog = ShortcutsDialog(self.shortcut_sections(), self)
+        self._shortcuts_dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self._shortcuts_dialog.destroyed.connect(self._forget_shortcuts_dialog)
+        self._shortcuts_dialog.show()
+
+    def _forget_shortcuts_dialog(self) -> None:
+        self._shortcuts_dialog = None
 
     def show_update_dialog(self) -> None:
         UpdateDialog(self, before_install=self._confirm_discard_all,

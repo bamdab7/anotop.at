@@ -5,6 +5,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** «Ayuda › Atajos de teclado» (F1) muestra todos los atajos, con un buscador.
+
 ## 1.4.0
 
 - **Nuevo:** pantalla completa para leer sin barras (F11 o menú Ver). Se sale con F11 o Esc.
