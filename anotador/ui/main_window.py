@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
-from anotador import APP_NAME, GITHUB_REPO, __version__
+from anotador import APP_NAME, GITHUB_REPO, REPORTING_ENABLED, __version__
 from anotador.core.annotations import TEXT_BOX_FONT_SIZE, MarkupKind
 from anotador.core.appearance import Accent, ThemeMode, accent, theme_mode
 from anotador.core.document import DocumentError, PdfDocument
@@ -407,6 +407,7 @@ class MainWindow(QMainWindow):
         self.act_report = QAction("&Informar de un problema…", self)
         self.act_report.setToolTip("Avisar de un error o proponer una mejora en GitHub")
         self.act_report.triggered.connect(self.show_report_dialog)
+        self.act_report.setVisible(REPORTING_ENABLED)
 
         self.act_shortcuts = QAction("Atajos de &teclado", self)
         self.act_shortcuts.setShortcut(QKeySequence("F1"))
@@ -482,7 +483,6 @@ class MainWindow(QMainWindow):
 
         help_menu = self.menuBar().addMenu("Ay&uda")
         help_menu.addAction(self.act_shortcuts)
-        help_menu.addSeparator()
         help_menu.addAction(self.act_updates)
         help_menu.addAction(self.act_report)
         help_menu.addSeparator()

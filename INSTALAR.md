@@ -134,11 +134,9 @@ Así se conservan tus preferencias, tus archivos recientes y el doble clic en lo
 siguientes actualizaciones ya se instalarán solas.
 
 **Me ha salido el aviso «Algo ha fallado» o he encontrado otro problema.**
-Pulsa **Abrir en GitHub** en el aviso, o entra en **Ayuda › Informar de un problema…**.
-Se abre una página con el formulario ya preparado: cuenta qué estabas haciendo y envíalo.
-Hace falta una cuenta de GitHub (es gratis). Si no tienes, pulsa **Copiar la información**
-y mándasela a quien te pasó el programa. Por si acaso, guarda tu trabajo con
-*Guardar como* en otro archivo.
+Por si acaso, guarda tu trabajo con *Guardar como* en otro archivo. Para contar lo que ha
+pasado, pulsa **Copiar la información** en el aviso y mándasela a quien te pasó el
+programa, junto con lo que estabas haciendo.
 
 **Después de actualizar, el programa no se vuelve a abrir solo.**
 La actualización sí se ha instalado: ábrelo tú con doble clic y ya tendrás la versión

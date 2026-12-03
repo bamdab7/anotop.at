@@ -85,12 +85,11 @@ Requisitos: Windows 10 u 11 de 64 bits.
 ## Errores y sugerencias
 
 Los errores y las ideas se recogen en las
-[Issues del repositorio](https://github.com/bamdab7/anotop.at/issues/new/choose). Desde la
-propia app, **Ayuda › Informar de un problema…** abre el formulario con la versión y el
-sistema ya rellenos. Si la app tiene un error inesperado, lo apunta en un registro
-(`%LOCALAPPDATA%\AnotadorPDF\errores.log`) y ofrece informar de él con el detalle
-técnico. Nada se envía automáticamente: el texto se revisa en GitHub antes de enviarlo, y
-no incluye nombres de archivos ni el nombre de usuario de Windows.
+[Issues del repositorio](https://github.com/bamdab7/anotop.at/issues/new/choose). Si la app
+tiene un error inesperado, lo avisa y lo apunta en un registro
+(`%LOCALAPPDATA%\AnotadorPDF\errores.log`). El detalle se puede copiar para adjuntarlo; no
+incluye nombres de archivos ni el nombre de usuario de Windows, y nada se envía
+automáticamente.
 
 ## Licencia
 

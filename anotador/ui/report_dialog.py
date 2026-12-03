@@ -24,9 +24,10 @@ def app_system_summary() -> str:
 
 class ReportDialog(QDialog):
     def __init__(self, parent=None, details: str = "", log_path: Path | None = None,
-                 open_url=QDesktopServices.openUrl):
+                 open_url=QDesktopServices.openUrl, can_report: bool = True):
         """Con ``details`` (el texto de un error) es el aviso de «Algo ha fallado».
-        ``open_url`` se puede cambiar en las pruebas para no abrir el navegador."""
+        ``open_url`` se puede cambiar en las pruebas para no abrir el navegador.
+        Con ``can_report=False`` no se menciona GitHub: solo se ve el error y el registro."""
         super().__init__(parent)
         self._open_url = open_url
         self._details = anonymize(details)
@@ -36,7 +37,12 @@ class ReportDialog(QDialog):
         self.setWindowTitle("Algo ha fallado" if crashed else "Informar de un problema")
         self.setMinimumWidth(500)
 
-        if crashed:
+        if crashed and not can_report:
+            intro = QLabel(
+                "<b>La app ha tenido un error inesperado.</b><br>Puede que siga "
+                "funcionando, pero por si acaso guarda tu trabajo con <i>Guardar como</i> "
+                "en otro archivo.", self)
+        elif crashed:
             intro = QLabel(
                 "<b>La app ha tenido un error inesperado.</b><br>Puede que siga "
                 "funcionando, pero por si acaso guarda tu trabajo con <i>Guardar como</i> "
@@ -102,10 +108,17 @@ class ReportDialog(QDialog):
         else:
             layout.addWidget(self.bug_option)
             layout.addWidget(self.idea_option)
-        layout.addWidget(self.title_edit)
+        if can_report:
+            layout.addWidget(self.title_edit)
+        else:
+            self.title_edit.hide()
+            account.hide()
+            self.github_button.hide()
+            preview_label.setText("Detalle del error:")
         layout.addWidget(preview_label)
         layout.addWidget(self.preview)
-        layout.addWidget(account)
+        if can_report:
+            layout.addWidget(account)
         layout.addLayout(buttons)
         self._update_preview()
 

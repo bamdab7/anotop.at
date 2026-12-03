@@ -6,6 +6,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 ## Sin publicar
 
 - **Nuevo:** «Ayuda › Atajos de teclado» (F1) muestra todos los atajos, con un buscador.
+- **Cambiado:** se retira por ahora «Ayuda › Informar de un problema…». Si la app tiene un
+  error inesperado, sigue avisando y permite copiar el detalle.
 
 ## 1.4.0
 

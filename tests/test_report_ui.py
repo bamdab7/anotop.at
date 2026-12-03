@@ -5,7 +5,7 @@ import threading
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from anotador.core.report import LOG_FILE_NAME
 
@@ -92,16 +92,28 @@ def test_crash_dialog_shows_the_error_and_the_log(qapp, tmp_path, monkeypatch):
     assert not dialog.idea_option.isVisible()  # un error no es una idea
     assert "ValueError: vaya" in dialog.preview.toPlainText()
     assert dialog.log_button.toolTip() == str(tmp_path / LOG_FILE_NAME)
+    # Informar en GitHub está desactivado por ahora (REPORTING_ENABLED).
+    assert not dialog.github_button.isVisible()
+    assert "GitHub" not in dialog.findChild(QLabel).text()
     dialog.reject()
     assert handler._dialog is None
 
 
-def test_help_menu_has_the_report_action(qapp, tmp_path, monkeypatch):
+def test_crash_dialog_can_still_offer_github(qapp):
+    from anotador.ui.report_dialog import ReportDialog
+    dialog = ReportDialog(details="ValueError: vaya", can_report=True)
+    dialog.show()
+    assert dialog.github_button.isVisible()
+    dialog.reject()
+
+
+def test_help_menu_hides_the_report_action(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("ANOTADOR_SETTINGS_DIR", str(tmp_path / "ajustes"))
     from anotador.ui.main_window import MainWindow
     win = MainWindow()
     try:
         help_menu = win.menuBar().actions()[-1].menu()
         assert win.act_report in help_menu.actions()
+        assert not win.act_report.isVisible()  # desactivado por ahora (REPORTING_ENABLED)
     finally:
         win.close()

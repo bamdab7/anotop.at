@@ -3,7 +3,7 @@
 Sin esto, en el .exe (que no tiene consola) un error de Python no se ve: la acción no
 hace nada o la app se cierra sin explicación. Con ``CrashHandler`` el error se guarda
 en ``errores.log`` (en ``%LOCALAPPDATA%\\AnotadorPDF``) y aparece el aviso «Algo ha
-fallado», con un botón para contarlo en GitHub.
+fallado» (con un botón para contarlo en GitHub si ``REPORTING_ENABLED``).
 """
 
 import os
@@ -12,6 +12,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+from anotador import REPORTING_ENABLED
 from anotador.core.report import anonymize, append_to_log, format_error
 
 from .report_dialog import ReportDialog
@@ -66,7 +67,8 @@ class CrashHandler:
             self._show(text)
 
     def _show(self, text: str) -> None:
-        dialog = ReportDialog(self._parent_getter(), details=text, log_path=self.log_path)
+        dialog = ReportDialog(self._parent_getter(), details=text, log_path=self.log_path,
+                              can_report=REPORTING_ENABLED)
         dialog.finished.connect(self._on_dialog_closed)
         self._dialog = dialog
         dialog.show()  # sin exec(): no abre otro bucle de eventos dentro del error
