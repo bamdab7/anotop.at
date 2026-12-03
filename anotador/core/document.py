@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pymupdf
+import pymupdf.mupdf as mupdf
 
 from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE, TEXT_BOX,
                           TEXT_BOX_DEFAULT_SIZE, TEXT_BOX_FONT_SIZE, TEXT_BOX_MIN_SIZE,
@@ -145,6 +146,37 @@ class _OpenOperation:
         self.pages: set[int] = set()
 
 
+def _copy_changed_objects(source, target) -> None:
+    """Pasa a ``target`` los objetos de ``source`` que son distintos. Los dos tienen
+    que venir del mismo archivo (mismos números de objeto). ``source`` solo se lee."""
+    pdf = pymupdf._as_pdf_document(target)
+    count = source.xref_length()
+    original_count = target.xref_length()
+    while target.xref_length() < count:
+        target.get_new_xref()
+    for xref in range(1, count):
+        try:
+            text = source.xref_object(xref, compressed=True)
+        except Exception:  # p. ej. un objeto nuevo que luego se deshizo
+            text = "null"
+        is_stream = text != "null" and source.xref_is_stream(xref)
+        if xref < original_count and text == target.xref_object(xref, compressed=True):
+            # Mismo diccionario. Las imágenes no se tocan al anotar; el resto de los
+            # flujos (p. ej. el aspecto de una anotación) pueden cambiar sin que
+            # cambie su tamaño, así que se comparan.
+            if not is_stream or "/Subtype/Image" in text.replace(" ", ""):
+                continue
+            raw = source.xref_stream_raw(xref)
+            if raw == target.xref_stream_raw(xref):
+                continue
+        target.update_object(xref, text)
+        if is_stream:
+            raw = source.xref_stream_raw(xref)
+            # Ya va comprimido como dice su diccionario: se copia tal cual.
+            mupdf.pdf_update_stream(pdf, mupdf.pdf_new_indirect(pdf, xref, 0),
+                                    mupdf.fz_new_buffer_from_copied_data(raw), 1)
+
+
 class PdfDocument:
     """Un PDF abierto.
 
@@ -158,19 +190,22 @@ class PdfDocument:
     archivo con un historial vacío: se puede deshacer desde el último guardado.
     """
 
-    def __init__(self, path):
+    def __init__(self, path, source=None):
+        """``source``: abrir ese archivo en lugar de ``path`` (una copia de seguridad
+        recuperada, ver ``core/backup.py``). Se trabaja como si fuera ``path``, y sus
+        diferencias cuentan como cambios sin guardar."""
         self.path = Path(path)
-        self.modified = False  # hay anotaciones sin guardar
-        # El archivo abierto no es ``path`` sino la copia temporal de un guardado que
-        # falló: aunque se deshaga todo, hay cambios que aún no están en ``path``.
-        self._unsaved_base = False
+        # El archivo abierto no es ``path`` sino una copia (de un guardado que falló o
+        # recuperada): aunque se deshaga todo, hay cambios que aún no están en ``path``.
+        self._unsaved_base = source is not None
+        self.modified = self._unsaved_base  # hay anotaciones sin guardar
         self._words: dict[int, list] = {}
         self._chars: dict[int, tuple] = {}  # caracteres de cada página, para buscar
         self._annots: dict[int, list[AnnotationInfo]] = {}  # caché por página
         self._inks: dict[int, list[_InkStrokes]] = {}  # trazos para la goma, por página
         self._text_doc = None  # copia de solo lectura para extraer texto (ver _text_page)
         try:
-            self._doc = pymupdf.open(self.path)
+            self._doc = pymupdf.open(Path(source) if source is not None else self.path)
         except Exception as exc:
             raise DocumentError(f"No se pudo abrir «{self.path.name}»: {exc}") from exc
         if not self._doc.is_pdf:
@@ -893,6 +928,34 @@ class PdfDocument:
         self._unsaved_base = False
         self._annots.clear()  # al guardar se pueden renumerar los objetos (xref)
         self._inks.clear()
+
+    def save_copy(self, target) -> None:
+        """Escribe el PDF tal como está ahora (con las anotaciones sin guardar) en
+        ``target``, sin cambiar el documento abierto ni su historial. Para las copias
+        de seguridad: no se puede hacer a mitad de un gesto (p. ej. una pasada de goma).
+
+        IMPORTANTE: el documento abierto no se puede escribir (``save``, ``tobytes``,
+        ``save_snapshot``…): MuPDF da sus cambios por guardados y deshacer deja de
+        funcionar. Así que se abre aparte el archivo de partida, sin historial, se le
+        copian (leyéndolos) los objetos que han cambiado, y se guarda esa otra copia.
+        Los números de los objetos coinciden porque los dos salen del mismo archivo.
+        """
+        if self._operation_open is not None:
+            raise DocumentError("Hay un cambio a medias.")
+        try:
+            copy = pymupdf.open(self._doc.name)
+            try:
+                _copy_changed_objects(self._doc, copy)
+                copy.save(target, garbage=0, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+            finally:
+                copy.close()
+        except Exception as exc:
+            raise DocumentError(f"No se pudo hacer la copia: {exc}") from exc
+
+    @property
+    def busy(self) -> bool:
+        """Hay un cambio a medias (``begin_operation`` sin ``end_operation``)."""
+        return self._operation_open is not None
 
     def _save_over_open_file(self, target: Path) -> None:
         """Windows no deja sobrescribir un archivo abierto: guardamos aparte y lo sustituimos."""

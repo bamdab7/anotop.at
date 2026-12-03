@@ -43,6 +43,10 @@ se modifica nunca.
 - **Deshacer y rehacer** cualquier cambio.
 - **El PDF solo se guarda cuando se pulsa Guardar**, y la app avisa al cerrar si quedan
   cambios sin guardar.
+- **Copia de seguridad de lo no guardado:** mientras hay cambios sin guardar, la app
+  guarda cada pocos segundos una copia aparte (en `%LOCALAPPDATA%\AnotadorPDF\copias`,
+  nunca sobre el PDF). Si se cierra de forma inesperada, al volver a abrir ese PDF ofrece
+  recuperar las anotaciones.
 - **Diseño claro u oscuro** (el de Windows o el que se elija) con trece colores de acento
   (**⋯ › Apariencia…**), barras de herramientas personalizables y lista de archivos
   recientes.

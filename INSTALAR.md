@@ -150,3 +150,8 @@ el PDF conserva sus colores originales, y en otros lectores se ve como siempre.
 **¿Dónde se guardan mis anotaciones?**
 Dentro del propio PDF, cuando pulsas **Guardar** (Ctrl+S). Se ven también en el navegador,
 en Acrobat o en cualquier otro lector de PDF.
+
+**Se ha ido la luz (o el programa se ha cerrado de golpe) y no había guardado.**
+Vuelve a abrir el PDF: el programa te preguntará si quieres **recuperar** las anotaciones
+sin guardar. Mientras trabajas, guarda cada pocos segundos una copia aparte, sin tocar tu
+PDF. Después de recuperarlas, pulsa **Guardar** para que queden en el PDF.

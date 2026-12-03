@@ -1,10 +1,11 @@
 """Ventana principal."""
 
 import os
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QIntValidator, QKeySequence
 from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QMenu, QMessageBox, QStackedWidget,
@@ -12,6 +13,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDockWidget, QFileDialog
 
 from anotador import APP_NAME, GITHUB_REPO, REPORTING_ENABLED, __version__
 from anotador.core.annotations import TEXT_BOX_FONT_SIZE, MarkupKind
+from anotador.core.backup import (Backup, delete_backup, find_backup, remove_old_backups,
+                                   working_copy, write_backup)
 from anotador.core.appearance import Accent, ThemeMode, accent, theme_mode
 from anotador.core.document import DocumentError, PdfDocument
 from anotador.core.geometry import MAX_ZOOM, MIN_ZOOM, is_landscape
@@ -68,6 +71,8 @@ OTHER_SHORTCUTS = [
     ("Aceptar al escribir una nota o un cuadro", "Ctrl+Intro"),
     ("Seleccionar una palabra / una línea", "Doble clic / triple clic"),
 ]
+BACKUP_DIR_NAME = "copias"  # dentro de la carpeta del registro de errores (AppData)
+BACKUP_DELAY_MS = 3000  # la copia se hace este tiempo después del último cambio
 SIDE_PANEL_WIDTH = 200  # ancho del panel lateral la primera vez (px)
 
 
@@ -99,6 +104,14 @@ class MainWindow(QMainWindow):
         self._auto_fitting = False
         self._closing_for_update = False  # al actualizar ya se preguntó por los cambios
         self._shortcuts_dialog: ShortcutsDialog | None = None
+        # Copias de seguridad (ver core/backup.py): documentos con cambios aún sin
+        # copiar, y de qué ruta tiene copia cada documento.
+        self._backup_pending: set[PdfDocument] = set()
+        self._backed_up: dict[PdfDocument, Path] = {}
+        self._backup_timer = QTimer(self)
+        self._backup_timer.setSingleShot(True)
+        self._backup_timer.setInterval(BACKUP_DELAY_MS)
+        self._backup_timer.timeout.connect(self._write_backups)
         # Pantalla completa (F11): si el panel lateral estaba a la vista al entrar.
         self._side_panel_before_full_screen = False
         self._maximized_before_full_screen = False
@@ -207,6 +220,10 @@ class MainWindow(QMainWindow):
         self._apply_toolbar_prefs(self._load_toolbar_prefs())
         self._rebuild_recent_menu()
         self._restore_session()
+        try:
+            remove_old_backups(self._backup_folder(), datetime.now())
+        except OSError:
+            pass
         self._offer_saved_tabs()
         self._update_ui()
 
@@ -837,10 +854,8 @@ class MainWindow(QMainWindow):
         if index is not None:
             self.tab_bar.setCurrentIndex(index)
             return True
-        try:
-            doc = PdfDocument(path)
-        except DocumentError as exc:
-            QMessageBox.warning(self, "No se pudo abrir el archivo", str(exc))
+        doc = self._open_recovering(path)
+        if doc is None:
             return False
         self._set_last_dir(doc.path.parent)
         self._remember_recent(doc.path)
@@ -861,7 +876,97 @@ class MainWindow(QMainWindow):
         if 0 < page < doc.page_count:  # se sigue por donde se dejó
             view.go_to_page(page)
             self.notify(f"Sigues por la página {page + 1}")
+        if doc in self._backed_up:
+            self.notify("Anotaciones recuperadas. Pulsa Guardar para conservarlas en el PDF")
         return True
+
+    # ---- Copias de seguridad ---------------------------------------------------
+
+    def _backup_folder(self) -> Path:
+        return log_folder() / BACKUP_DIR_NAME
+
+    def _open_recovering(self, path) -> PdfDocument | None:
+        """Abre el PDF. Si quedó una copia de seguridad (la app se cerró sin guardar),
+        pregunta si recuperarla. Devuelve None si no se pudo abrir."""
+        folder = self._backup_folder()
+        backup = find_backup(folder, path)
+        if backup is not None and self._ask_recover(backup):
+            try:
+                doc = PdfDocument(path, source=working_copy(backup))
+            except (OSError, DocumentError) as exc:
+                QMessageBox.warning(
+                    self, "No se pudieron recuperar las anotaciones",
+                    f"La copia de seguridad de «{Path(path).name}» está dañada: se abre "
+                    f"el PDF tal como estaba guardado.\n\n{exc}")
+            else:
+                self._backed_up[doc] = doc.path  # la copia sigue valiendo hasta guardar
+                return doc
+        if backup is not None:
+            delete_backup(folder, path)
+        try:
+            return PdfDocument(path)
+        except DocumentError as exc:
+            QMessageBox.warning(self, "No se pudo abrir el archivo", str(exc))
+            return None
+
+    def _ask_recover(self, backup: Backup) -> bool:
+        """¿Recuperar las anotaciones de la copia? (Se cambia en los tests.)"""
+        when = backup.saved_at
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle(APP_NAME)
+        box.setText(f"«{backup.original.name}» tiene anotaciones sin guardar de la "
+                    "última vez.")
+        info = (f"La app se cerró sin guardarlas (copia del {when.day}/{when.month}/"
+                f"{when.year} a las {when:%H:%M}). ¿Quieres recuperarlas? El PDF no "
+                "cambia hasta que pulses Guardar.")
+        if backup.original_changed:
+            info += ("\n\nOjo: el PDF ha cambiado desde entonces (quizá con otro "
+                     "programa). Si las recuperas, se usa la versión de la copia y se "
+                     "pierden esos cambios al guardar.")
+        box.setInformativeText(info)
+        recover = box.addButton("Recuperar", QMessageBox.AcceptRole)
+        box.addButton("Descartar", QMessageBox.DestructiveRole)
+        box.setDefaultButton(recover)
+        box.setEscapeButton(recover)  # ante la duda, no se pierde nada
+        box.exec()
+        return box.clickedButton() is recover
+
+    def _schedule_backup(self, doc: PdfDocument | None) -> None:
+        """Tras cada cambio: si quedan cambios sin guardar, la copia se hará en unos
+        segundos; si no (se ha guardado o deshecho todo), se borra la que hubiera."""
+        if doc is None:
+            return
+        old = self._backed_up.get(doc)
+        if old is not None and (not doc.modified or old != doc.path):
+            delete_backup(self._backup_folder(), old)  # p. ej. tras «Guardar como»
+            del self._backed_up[doc]
+        if doc.modified:
+            self._backup_pending.add(doc)
+            self._backup_timer.start()  # vuelve a contar: se copia cuando hay calma
+        else:
+            self._backup_pending.discard(doc)
+
+    def _write_backups(self) -> None:
+        for doc in list(self._backup_pending):
+            if doc not in self.documents or not doc.modified:
+                self._backup_pending.discard(doc)
+            elif doc.busy:  # a mitad de un gesto (goma): se prueba luego
+                self._backup_timer.start()
+            else:
+                self._backup_pending.discard(doc)
+                try:
+                    write_backup(self._backup_folder(), doc.path, doc.save_copy,
+                                 datetime.now())
+                except (OSError, DocumentError):
+                    continue  # sin copia esta vez (¿disco lleno?): no se molesta
+                self._backed_up[doc] = doc.path
+
+    def _forget_backup(self, doc: PdfDocument) -> None:
+        """Al cerrar un documento (guardado o descartando sus cambios a propósito)."""
+        self._backup_pending.discard(doc)
+        self._backed_up.pop(doc, None)
+        delete_backup(self._backup_folder(), doc.path)
 
     def open_from_other_instance(self, paths: list[str]) -> None:
         """PDF que se han abierto con doble clic estando ya abierta la app: van a
@@ -948,6 +1053,7 @@ class MainWindow(QMainWindow):
         view.set_document(None)
         self.view_stack.removeWidget(view)
         view.deleteLater()
+        self._forget_backup(doc)
         doc.close()
 
     def _close_other_tabs(self, keep: int) -> None:
@@ -1455,6 +1561,7 @@ class MainWindow(QMainWindow):
         self.setWindowModified(modified)
         self._update_title()
         self._update_tab_title(self.view)
+        self._schedule_backup(self._doc)
 
     def save(self) -> bool:
         """Guarda en el archivo actual. Devuelve False si no se pudo."""

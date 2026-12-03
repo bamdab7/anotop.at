@@ -6,6 +6,9 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 ## Sin publicar
 
 - **Nuevo:** «Ayuda › Atajos de teclado» (F1) muestra todos los atajos, con un buscador.
+- **Nuevo:** si la app se cierra de golpe (un fallo, un apagón…) con anotaciones sin
+  guardar, al volver a abrir ese PDF ofrece recuperarlas. El PDF original no se toca
+  hasta que se pulsa Guardar.
 - **Cambiado:** se retira por ahora «Ayuda › Informar de un problema…». Si la app tiene un
   error inesperado, sigue avisando y permite copiar el detalle.
 
