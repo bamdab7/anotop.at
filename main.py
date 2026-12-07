@@ -55,7 +55,35 @@ def set_taskbar_identity() -> None:
             pass
 
 
+def installer_command(args: list[str]) -> bool:
+    """``--registrar`` / ``--quitar-registro``: los usa el instalador de Windows para
+    el doble clic en los PDF. No abren ninguna ventana. ``True`` si era una de ellas."""
+    if sys.platform != "win32" or not args:
+        return False
+    from anotador.core.windows_integration import (WindowsRegistry, notify_shell,
+                                                   run_installer_command)
+    if not run_installer_command(args[0], WindowsRegistry(), sys.executable):
+        return False
+    notify_shell()
+    return True
+
+
+def sync_installed_version() -> None:
+    """Tras actualizarse sola, que «Aplicaciones instaladas» muestre la versión nueva."""
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        from anotador import __version__
+        from anotador.core.windows_integration import WindowsRegistry
+        from anotador.core.windows_integration import sync_installed_version as sync
+        try:
+            sync(WindowsRegistry(), __version__)
+        except OSError:
+            pass
+
+
 def main() -> int:
+    if installer_command(sys.argv[1:]):
+        return 0
+    sync_installed_version()
     pdfs, screenshot = parse_args(sys.argv[1:])
     set_taskbar_identity()
     app = QApplication(sys.argv)

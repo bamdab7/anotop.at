@@ -5,6 +5,12 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+## 1.5.0
+
+- **Nuevo:** instalador para Windows (`Anotop.at-Setup.exe`): un asistente que pone la app
+  en el menú Inicio, opcionalmente en el Escritorio, prepara el doble clic en los PDF y la
+  deja en «Aplicaciones instaladas» para desinstalarla como cualquier otro programa. No
+  pide permisos de administrador. El `.exe` sin instalar se sigue publicando.
 - **Nuevo:** versión para Linux (Ubuntu, Debian, Fedora, Arch, Mint…): un único archivo
   AppImage que se abre sin instalar nada. Desde el menú se puede añadir al menú de
   aplicaciones y abrir los PDF con doble clic, y se actualiza sola como en Windows.

@@ -6,79 +6,57 @@ unos cinco minutos. No hace falta instalar nada más ni ser administrador del or
 **Necesitas:** Windows 10 u 11, o Linux de 64 bits (Ubuntu 22.04 o posterior, Debian 12,
 Fedora, Arch, Mint 21…).
 
-- **Windows:** sigue los pasos del 1 al 6.
+- **Windows:** sigue los pasos del 1 al 5. Si prefieres no instalar nada, mira
+  [Usarlo sin instalar](#usarlo-sin-instalar-windows).
 - **Linux:** ve directamente a [Instalar en Linux](#instalar-en-linux).
 
 ---
 
-## 1. Descargar el programa
+## 1. Descargar el instalador
 
 1. Entra en la página de la última versión:
-   **https://github.com/bamdab7/anotop.at/releases/latest**
+   **<https://github.com/bamdab7/anotop.at/releases/latest>**
 2. Baja hasta el apartado **Assets** (archivos).
-3. Haz clic en **`Anotop.at.exe`**. Ocupa unos 60 MB.
+3. Haz clic en **`Anotop.at-Setup.exe`**. Ocupa unos 60 MB.
 
-   > Verás también un `AnotadorPDF.exe`: es el mismo programa con el nombre antiguo,
-   > para que las versiones anteriores puedan actualizarse solas. No lo necesitas.
-
-   > No descargues los que se llaman «Source code»: son el código fuente, para
-   > programadores.
-
-El archivo se guarda en tu carpeta **Descargas**. Ese único archivo es el programa
-entero: no hay que descomprimir ni instalar nada.
+   > Verás más archivos. `Anotop.at.exe` es el programa sin instalador (ver
+   > [Usarlo sin instalar](#usarlo-sin-instalar-windows)); `AnotadorPDF.exe`, el mismo con
+   > el nombre antiguo, para que las versiones anteriores puedan actualizarse solas; el
+   > `.AppImage` es para Linux, y «Source code» es el código fuente. No los necesitas.
 
 > Si el navegador avisa de que «no se descarga habitualmente», elige **Conservar** (en
 > Edge, pulsa **⋯** junto al aviso › **Conservar**).
 
-## 2. Dejarlo en un sitio fijo
+## 2. Instalarlo
 
-Mueve **Anotop.at.exe** a un lugar donde no lo vayas a borrar por error, por ejemplo a
-**Documentos**: arrástralo desde Descargas hasta «Documentos» en la columna de la
-izquierda del Explorador.
-
-## 3. Abrirlo por primera vez
-
-1. Haz doble clic en **Anotop.at.exe** (el del icono azul con una hoja). Tarda un par
-   de segundos en aparecer: cada vez que se abre, prepara sus archivos en una carpeta
-   temporal.
+1. Haz doble clic en **Anotop.at-Setup.exe** (en tu carpeta **Descargas**).
 2. Es posible que Windows muestre un aviso azul: **«Windows protegió su PC»**. Sale con
    los programas que no han pagado un certificado de firma, no porque tenga nada malo.
-   Para continuar:
-   - pulsa **Más información**,
-   - y después **Ejecutar de todas formas**.
+   Para continuar, pulsa **Más información** y después **Ejecutar de todas formas**.
+3. Se abre el asistente de instalación. Elige qué quieres:
+   - **Abrir los archivos PDF con Anotop.at al hacer doble clic** (marcado).
+   - **Crear un acceso directo en el escritorio** (sin marcar).
+4. Pulsa **Instalar**. Tarda unos segundos.
+5. Al terminar, deja marcado **Elegir Anotop.at como programa predeterminado para los
+   PDF** y pulsa **Finalizar**. Se abrirá la Configuración de Windows, en «Aplicaciones
+   predeterminadas»: busca la línea **.pdf**, haz clic en ella, elige **Anotop.at** y
+   pulsa **Establecer como predeterminado** (o **Aceptar**). Windows no deja que los
+   programas hagan este paso por su cuenta: siempre lo decides tú.
 
-   Solo pasa la primera vez.
+Ya está: Anotop.at aparece en el menú Inicio como cualquier otro programa. Se instala
+solo para tu usuario (en `%LOCALAPPDATA%\Programs\Anotop.at`), sin pedir permisos de
+administrador.
 
-### Crear un acceso directo (opcional)
-
-Para no tener que buscar el archivo cada vez:
-
-- **En el menú Inicio:** clic derecho en `Anotop.at.exe` › **Anclar a Inicio**.
-- **En el Escritorio:** clic derecho en `Anotop.at.exe` › **Mostrar más opciones** (solo
-  en Windows 11) › **Enviar a** › **Escritorio (crear acceso directo)**.
-
-## 4. Abrir los PDF con doble clic
-
-Para que al hacer doble clic en cualquier PDF se abra en Anotop.at:
+## 3. Abrir los PDF con doble clic (si no lo hiciste al instalar)
 
 1. En el programa, pulsa el botón **⋯** (arriba a la derecha) y elige
    **Abrir PDFs con doble clic…**.
-2. Pulsa **Registrar en Windows**. Se abrirá la Configuración de Windows, en
-   «Aplicaciones predeterminadas».
-3. Busca la línea **.pdf**, haz clic en ella, elige **Anotop.at** y pulsa
-   **Establecer como predeterminado** (o **Aceptar**).
-
-Windows no deja que los programas hagan este último paso por su cuenta: siempre lo
-decides tú.
+2. Pulsa **Registrar en Windows** y sigue el punto 5 del paso 2.
 
 **Otra forma:** en el Explorador, clic derecho sobre cualquier PDF › **Abrir con** ›
 **Elegir otra aplicación** › **Anotop.at** › **Siempre**.
 
-> Si algún día mueves o renombras `Anotop.at.exe`, el doble clic dejará de funcionar:
-> repite el punto 2. En esa misma opción del menú verás el aviso «registrado desde otra
-> carpeta».
-
-## 5. Actualizar a una versión nueva
+## 4. Actualizar a una versión nueva
 
 1. En el programa, pulsa **⋯** › **Buscar actualizaciones…**.
 2. Si hay una versión nueva, verás qué trae. Pulsa **Descargar e instalar**.
@@ -86,7 +64,8 @@ decides tú.
 4. El programa se cierra, se actualiza solo y se vuelve a abrir en unos segundos.
 
 Tus preferencias y tu lista de archivos recientes se conservan. Si algo fallara durante
-la actualización, se mantiene la versión que tenías.
+la actualización, se mantiene la versión que tenías. También puedes actualizar
+descargando el instalador nuevo y ejecutándolo: sustituye la versión que tengas.
 
 El programa solo se conecta a Internet cuando pulsas «Buscar actualizaciones».
 
@@ -96,15 +75,38 @@ El programa solo se conecta a Internet cuando pulsas «Buscar actualizaciones».
 > nuevo, Anotop.at.
 
 > **Si tienes la versión 1.0.0** (la que venía en una carpeta con `_internal`), esta vez
-> tendrás que actualizar a mano: descarga `Anotop.at.exe` (paso 1), cierra el programa
-> y borra la carpeta antigua **AnotadorPDF**. Después repite el punto 2 del paso 4. Las
-> siguientes actualizaciones ya serán automáticas.
+> tendrás que actualizar a mano: cierra el programa, borra la carpeta antigua
+> **AnotadorPDF** e instala la versión nueva (pasos 1 y 2). Las siguientes
+> actualizaciones ya serán automáticas.
 
-## 6. Desinstalar
+## 5. Desinstalar
 
-1. En el programa: **⋯** › **Abrir PDFs con doble clic…** › **Quitar el registro**.
-2. Cierra el programa y borra el archivo **Anotop.at.exe**.
-3. Borra también los accesos directos que hubieras creado.
+Abre **Configuración › Aplicaciones › Aplicaciones instaladas**, busca **Anotop.at**,
+pulsa **⋯** › **Desinstalar**. Se quitan el programa, sus accesos directos y el doble clic
+en los PDF.
+
+Tus preferencias se conservan por si lo vuelves a instalar.
+
+## Usarlo sin instalar (Windows)
+
+Si prefieres no instalar nada (por ejemplo, para llevarlo en un USB), descarga
+**`Anotop.at.exe`** en el paso 1. Ese único archivo es el programa entero:
+
+1. Muévelo a un sitio fijo donde no lo vayas a borrar por error, por ejemplo a
+   **Documentos**.
+2. Ábrelo con doble clic. Tarda un par de segundos en aparecer: cada vez que se abre,
+   prepara sus archivos en una carpeta temporal. La primera vez puede salir el aviso
+   «Windows protegió su PC» (ver el punto 2 del paso 2).
+3. Para el doble clic en los PDF, sigue el paso 3. Si algún día mueves o renombras el
+   archivo, repítelo.
+4. Para tenerlo en el menú Inicio: clic derecho en `Anotop.at.exe` › **Anclar a Inicio**.
+
+Se actualiza igual que la versión instalada (paso 4). Para quitarlo: **⋯** › **Abrir
+PDFs con doble clic…** › **Quitar el registro**, cierra el programa y borra el archivo.
+
+> **¿Ya usabas el `.exe` suelto y quieres pasar al instalador?** Instálalo (pasos 1 y 2)
+> con la opción del doble clic marcada y después borra el `Anotop.at.exe` antiguo. Tus
+> preferencias y tus archivos recientes se conservan.
 
 ---
 
@@ -168,7 +170,7 @@ preferencias) y `~/.local/share/AnotadorPDF` (registro de errores y copias de se
 
 ## Problemas frecuentes
 
-**Al hacer doble clic en `Anotop.at.exe` no pasa nada.**
+**Al abrir Anotop.at no pasa nada.**
 Espera unos segundos: al abrirse tiene que preparar sus archivos. Si sigue sin aparecer,
 mira si el antivirus lo ha bloqueado (siguiente punto).
 
@@ -178,7 +180,7 @@ Si lo has descargado de la página oficial (paso 1), puedes marcarlo como seguro
 antivirus.
 
 **Anotop.at no aparece en «Abrir con».**
-Repite el paso 4 (punto 2) y vuelve a intentarlo. Si acabas de registrarlo, a veces hay
+Repite el paso 3 y vuelve a intentarlo. Si acabas de registrarlo, a veces hay
 que cerrar y volver a abrir el Explorador.
 
 **Pulso «Descargar e instalar», el programa se cierra, pero al abrirlo sigue en la versión

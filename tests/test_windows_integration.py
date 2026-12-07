@@ -85,3 +85,46 @@ def test_app_name_is_the_new_one_and_old_registration_is_replaced():
     assert APP_NAME in names and not any(old in names for old in LEGACY_APP_NAMES)
     unregister(reg, EXE)
     assert not reg.data[r"software\registeredapplications"]
+
+
+# ---- Instalador
+
+def test_installer_commands_register_and_unregister():
+    from anotador.core.windows_integration import run_installer_command
+    reg = FakeRegistry()
+    assert run_installer_command("--registrar", reg, EXE)
+    assert is_registered(reg, EXE)
+    assert run_installer_command("--quitar-registro", reg, EXE)
+    assert registered_command(reg) is None
+    assert not run_installer_command("documento.pdf", reg, EXE)  # un PDF normal
+
+
+def test_uninstalling_keeps_the_registration_of_another_copy():
+    from anotador.core.windows_integration import run_installer_command
+    other = r"C:\Users\ana\Downloads\Anotop.at.exe"
+    reg = FakeRegistry()
+    register(reg, other)
+    run_installer_command("--quitar-registro", reg, EXE)
+    assert is_registered(reg, other)
+
+
+def test_installed_version_is_updated_after_a_self_update():
+    from anotador.core.windows_integration import UNINSTALL_KEY, sync_installed_version
+    portable = FakeRegistry()  # sin instalador: no se crea nada
+    assert not sync_installed_version(portable, "1.5.0")
+    assert portable.data == {}
+
+    installed = FakeRegistry({UNINSTALL_KEY: {"DisplayVersion": "1.5.0"}})
+    assert not sync_installed_version(installed, "1.5.0")
+    assert sync_installed_version(installed, "1.6.0")
+    assert installed.get_value(UNINSTALL_KEY, "DisplayVersion") == "1.6.0"
+
+
+def test_installer_uses_the_same_app_id():
+    """El .iss y la app tienen que usar el mismo identificador (si no, la versión que
+    se ve en «Aplicaciones instaladas» no se actualiza)."""
+    from pathlib import Path
+
+    from anotador.core.windows_integration import INSTALLER_APP_ID
+    iss = Path(__file__).resolve().parent.parent / "installer" / "anotop.at.iss"
+    assert "{" + INSTALLER_APP_ID in iss.read_text(encoding="utf-8")

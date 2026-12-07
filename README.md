@@ -62,7 +62,7 @@ Las novedades de cada versión están en **[CHANGELOG.md](CHANGELOG.md)**.
 ### Atajos de teclado
 
 | Acción | Atajo |
-|---|---|
+| --- | --- |
 | Abrir · Guardar · Guardar como | Ctrl+O · Ctrl+S · Ctrl+Mayús+S |
 | Deshacer · Rehacer | Ctrl+Z · Ctrl+Y |
 | Buscar | Ctrl+F (F3 / Mayús+F3 para el siguiente o el anterior) |
@@ -82,8 +82,8 @@ No hace falta instalar Python ni ningún otro programa: basta con descargar de l
 sistema que se use y abrirlo. Es un único archivo que lo incluye todo.
 
 | Sistema | Archivo |
-|---|---|
-| Windows 10 u 11 (64 bits) | `Anotop.at.exe` |
+| --- | --- |
+| Windows 10 u 11 (64 bits) | `Anotop.at-Setup.exe` (instalador) o `Anotop.at.exe` (sin instalar) |
 | Linux de 64 bits: Ubuntu 22.04 o posterior, Debian 12, Fedora, Arch, Mint 21… | `Anotop.at-x86_64.AppImage` |
 
 👉 **[Guía de instalación paso a paso](INSTALAR.md)**, pensada para personas sin

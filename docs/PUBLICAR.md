@@ -40,12 +40,16 @@ Guía para quien mantiene el proyecto. Las versiones se publican solas con GitHu
 1. Comprueba que la etiqueta coincide con `__version__`.
 2. Saca de `CHANGELOG.md` las novedades de esa versión (`tools/release_notes.py`). Si no
    las encuentra, se detiene sin publicar nada.
-3. Pasa los tests, crea el .exe y lo prueba abriendo un PDF.
+3. Pasa los tests, crea el .exe y lo prueba abriendo un PDF. Después crea el instalador
+   (`tools/build_installer.py`, con Inno Setup y el guion `installer/anotop.at.iss`) y lo
+   prueba instalando y desinstalando sin ventanas.
 4. En paralelo, en Ubuntu, crea el AppImage para Linux (`appimage.yml`, que ejecuta
    `tools/build_appimage.py`) y lo prueba igual. Si falla, no se publica nada.
 5. Publica la versión en [Releases](https://github.com/bamdab7/anotop.at/releases) con
-   las novedades como descripción y tres archivos:
-   - `Anotop.at.exe`: el programa para Windows.
+   las novedades como descripción y cuatro archivos:
+   - `Anotop.at-Setup.exe`: el instalador para Windows (lo que se recomienda descargar).
+   - `Anotop.at.exe`: el programa para Windows sin instalador. Es también lo que descarga
+     «Buscar actualizaciones», tanto en la versión instalada como en la suelta.
    - `Anotop.at-x86_64.AppImage`: el programa para Linux.
    - `AnotadorPDF.exe`: una copia con el nombre que tenía la app hasta la 1.1.0, para que
      esas versiones encuentren la actualización. Se puede dejar de subir cuando ya nadie

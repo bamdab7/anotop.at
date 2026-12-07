@@ -1,7 +1,7 @@
 # Publica una versión nueva al subir una etiqueta como «v1.1.0».
-# Crea el .exe para Windows y el AppImage para Linux (un solo archivo cada uno),
-# los prueba y los sube a las Releases con las novedades de CHANGELOG.md. De ahí
-# descarga la app las actualizaciones.
+# Crea para Windows el instalador (asistente) y el .exe suelto, y para Linux el
+# AppImage; los prueba y los sube a las Releases con las novedades de CHANGELOG.md.
+# De ahí descarga la app las actualizaciones.
 # Pasos para publicar: docs/PUBLICAR.md.
 name: Publicar versión
 
@@ -63,6 +63,20 @@ jobs:
           $p = Start-Process dist\Anotop.at.exe -ArgumentList "`"$pdf`"", "--screenshot", "`"$shot`"" -PassThru -Wait
           if ($p.ExitCode -ne 0 -or -not (Test-Path $shot)) { throw "El .exe no abrió el PDF (código $($p.ExitCode))" }
 
+      - name: Crear el instalador
+        run: |
+          choco install innosetup -y --no-progress
+          python tools/build_installer.py
+
+      - name: Probar el instalador (instalar y desinstalar sin ventanas)
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\instalado"
+          $p = Start-Process dist\Anotop.at-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=""', "/DIR=`"$dir`"" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$dir\Anotop.at.exe")) { throw "El instalador falló (código $($p.ExitCode))" }
+          $p = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "El desinstalador falló (código $($p.ExitCode))" }
+
       # Hasta la 1.1.0 la app se llamaba «Anotador PDF» y su actualizador busca
       # AnotadorPDF.exe. Con esta copia, esas versiones también se actualizan.
       - name: Copia con el nombre antiguo
@@ -78,6 +92,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            dist/Anotop.at-Setup.exe
             dist/Anotop.at.exe
             dist/AnotadorPDF.exe
             dist/Anotop.at-x86_64.AppImage

@@ -109,6 +109,51 @@ def is_registered(registry: Registry, exe_path: str) -> bool:
     return command is not None and command.lower() == open_command(exe_path).lower()
 
 
+# ---- Instalador (installer/anotop.at.iss)
+
+# Identificador del instalador. NO lo cambies: Windows lo usa para saber que una
+# instalación nueva es la misma app (actualizar en vez de instalar dos veces).
+INSTALLER_APP_ID = "{E5AD69A1-1234-4C82-BF91-80954F9BDB36}"
+# Donde Inno Setup apunta la app en «Aplicaciones instaladas» (instalación por usuario).
+UNINSTALL_KEY = (r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+                 rf"\{INSTALLER_APP_ID}_is1")
+REGISTER_ARG = "--registrar"            # el instalador: doble clic en los PDF
+UNREGISTER_ARG = "--quitar-registro"    # el desinstalador: deshacerlo
+
+
+def run_installer_command(arg: str, registry: Registry, exe_path: str) -> bool:
+    """Atiende ``--registrar`` y ``--quitar-registro`` (sin abrir ventana).
+
+    Devuelve ``False`` si ``arg`` no es ninguna de las dos.
+
+    Al desinstalar, el registro solo se quita si apunta a este .exe: si el doble clic
+    lo tiene otra copia de la app (por ejemplo, el .exe suelto en Descargas), se deja.
+    """
+    if arg == REGISTER_ARG:
+        register(registry, exe_path)
+    elif arg == UNREGISTER_ARG:
+        if is_registered(registry, exe_path):
+            unregister(registry, exe_path)
+    else:
+        return False
+    return True
+
+
+def sync_installed_version(registry: Registry, version: str) -> bool:
+    """Si la app se instaló con el instalador, apunta la versión actual en
+    «Aplicaciones instaladas».
+
+    Hace falta porque «Buscar actualizaciones» cambia el .exe sin pasar por el
+    instalador: sin esto, Windows seguiría mostrando la versión con la que se
+    instaló. Devuelve ``True`` si ha cambiado algo.
+    """
+    current = registry.get_value(UNINSTALL_KEY, "DisplayVersion")
+    if current is None or current == version:
+        return False
+    registry.set_value(UNINSTALL_KEY, "DisplayVersion", version)
+    return True
+
+
 class WindowsRegistry:
     """El registro de verdad (HKEY_CURRENT_USER). Solo funciona en Windows."""
 
