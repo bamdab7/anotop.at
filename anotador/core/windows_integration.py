@@ -139,16 +139,26 @@ def run_installer_command(arg: str, registry: Registry, exe_path: str) -> bool:
     return True
 
 
-def sync_installed_version(registry: Registry, version: str) -> bool:
-    """Si la app se instaló con el instalador, apunta la versión actual en
+def _same_folder(a: str, b: str) -> bool:
+    def normal(path: str) -> str:
+        return path.replace("/", "\\").rstrip("\\").lower()
+    return normal(a) == normal(b)
+
+
+def sync_installed_version(registry: Registry, version: str, exe_path: str) -> bool:
+    """Si este .exe es el que puso el instalador, apunta su versión en
     «Aplicaciones instaladas».
 
     Hace falta porque «Buscar actualizaciones» cambia el .exe sin pasar por el
     instalador: sin esto, Windows seguiría mostrando la versión con la que se
-    instaló. Devuelve ``True`` si ha cambiado algo.
+    instaló. Solo lo hace la copia instalada: otra copia suelta (quizá más antigua)
+    no debe cambiar lo que se ve. Devuelve ``True`` si ha cambiado algo.
     """
     current = registry.get_value(UNINSTALL_KEY, "DisplayVersion")
-    if current is None or current == version:
+    folder = registry.get_value(UNINSTALL_KEY, "InstallLocation")
+    if current is None or current == version or folder is None:
+        return False
+    if not _same_folder(exe_path.replace("/", "\\").rsplit("\\", 1)[0], folder):
         return False
     registry.set_value(UNINSTALL_KEY, "DisplayVersion", version)
     return True

@@ -330,7 +330,8 @@ class UpdateDialog(QDialog):
             "No se pudo instalar la actualización automáticamente "
             f"<small>({reason})</small>. Puedes instalarla a mano: pulsa «Ver en GitHub», "
             f"descarga <b>{LINUX_ASSET_NAME if self._linux else ASSET_NAME}</b>, cierra la "
-            "app y pon el archivo descargado en lugar del que usas ahora.")
+            "app y pon el archivo descargado en lugar del que usas ahora"
+            + (" (y dale permiso para ejecutarse como programa)." if self._linux else "."))
 
     def _open_page(self) -> None:
         if self._release and self._release.page_url:

@@ -111,13 +111,24 @@ def test_uninstalling_keeps_the_registration_of_another_copy():
 def test_installed_version_is_updated_after_a_self_update():
     from anotador.core.windows_integration import UNINSTALL_KEY, sync_installed_version
     portable = FakeRegistry()  # sin instalador: no se crea nada
-    assert not sync_installed_version(portable, "1.5.0")
+    assert not sync_installed_version(portable, "1.5.0", EXE)
     assert portable.data == {}
 
-    installed = FakeRegistry({UNINSTALL_KEY: {"DisplayVersion": "1.5.0"}})
-    assert not sync_installed_version(installed, "1.5.0")
-    assert sync_installed_version(installed, "1.6.0")
+    # Inno Setup guarda la carpeta con «\» al final.
+    folder = EXE.rsplit("\\", 1)[0] + "\\"
+    installed = FakeRegistry({UNINSTALL_KEY: {"DisplayVersion": "1.5.0",
+                                              "InstallLocation": folder}})
+    assert not sync_installed_version(installed, "1.5.0", EXE)
+    assert sync_installed_version(installed, "1.6.0", EXE)
     assert installed.get_value(UNINSTALL_KEY, "DisplayVersion") == "1.6.0"
+
+
+def test_a_loose_copy_does_not_change_the_installed_version():
+    from anotador.core.windows_integration import UNINSTALL_KEY, sync_installed_version
+    folder = EXE.rsplit("\\", 1)[0] + "\\"
+    reg = FakeRegistry({UNINSTALL_KEY: {"DisplayVersion": "1.6.0", "InstallLocation": folder}})
+    assert not sync_installed_version(reg, "1.5.0", r"C:\Users\ana\Downloads\Anotop.at.exe")
+    assert reg.get_value(UNINSTALL_KEY, "DisplayVersion") == "1.6.0"
 
 
 def test_installer_uses_the_same_app_id():

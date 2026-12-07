@@ -29,7 +29,26 @@ from anotador.ui.keyboard import install_altgr_guard
 from anotador.ui.theme import apply_appearance
 
 APP_USER_MODEL_ID = "AnotadorPDF.App"  # interno: no cambia con el nombre de la app
+# Marca de «la app está abierta» para el instalador (AppMutex en installer/anotop.at.iss).
+APP_MUTEX = "AnotadorPDF.App"
 SCREENSHOT_DELAY_MS = 2500
+_mutex = None  # se guarda para que la marca dure lo que dure la app
+
+
+def mark_as_running() -> None:
+    """Deja una marca (un «mutex» de Windows) mientras la app está abierta.
+
+    El instalador y el desinstalador la ven y piden cerrar la app antes de seguir:
+    si no, al desinstalar con la app abierta el programa se quedaba en la carpeta.
+    Windows la quita solo al cerrarse la app, también si se cierra de golpe.
+    """
+    global _mutex
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, APP_MUTEX)
+        except Exception:
+            pass
 
 
 def parse_args(args: list[str]) -> tuple[list[str], str | None]:
@@ -58,7 +77,9 @@ def set_taskbar_identity() -> None:
 def installer_command(args: list[str]) -> bool:
     """``--registrar`` / ``--quitar-registro``: los usa el instalador de Windows para
     el doble clic en los PDF. No abren ninguna ventana. ``True`` si era una de ellas."""
-    if sys.platform != "win32" or not args:
+    # Solo en el .exe: desde el código fuente, sys.executable es python.exe y se
+    # registraría Python para abrir los PDF.
+    if sys.platform != "win32" or not getattr(sys, "frozen", False) or not args:
         return False
     from anotador.core.windows_integration import (WindowsRegistry, notify_shell,
                                                    run_installer_command)
@@ -75,7 +96,7 @@ def sync_installed_version() -> None:
         from anotador.core.windows_integration import WindowsRegistry
         from anotador.core.windows_integration import sync_installed_version as sync
         try:
-            sync(WindowsRegistry(), __version__)
+            sync(WindowsRegistry(), __version__, sys.executable)
         except OSError:
             pass
 
@@ -83,6 +104,7 @@ def sync_installed_version() -> None:
 def main() -> int:
     if installer_command(sys.argv[1:]):
         return 0
+    mark_as_running()
     sync_installed_version()
     pdfs, screenshot = parse_args(sys.argv[1:])
     set_taskbar_identity()

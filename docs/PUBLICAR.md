@@ -61,6 +61,13 @@ app abierta quedan en **Artifacts**, al final de la página de esa ejecución. N
 crear desde Windows (PyInstaller solo empaqueta para el sistema en el que se ejecuta);
 sí desde WSL con las bibliotecas de Qt instaladas (ver la lista en `appimage.yml`).
 
+Para probar el instalador en tu equipo, créalo con
+`.venv\Scripts\python.exe tools\build_installer.py --prueba`. Sale
+`dist\Anotop.at-Setup-prueba.exe`, que se instala como «Anotop.at (prueba)» con otro
+identificador. **No pruebes con `Anotop.at-Setup.exe` si tienes la app instalada:**
+Windows lo trataría como tu instalación, y al desinstalar la prueba quitaría el acceso
+del menú Inicio y la entrada de «Aplicaciones instaladas» de la de verdad.
+
 La descripción se puede corregir después desde la página de la versión en GitHub
 (**Edit release**). Conviene corregir también `CHANGELOG.md` para que coincidan.
 

@@ -5,6 +5,11 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Corregido:** desinstalar o reinstalar con la app abierta dejaba el programa en su
+  carpeta. Ahora el asistente pide cerrar la app antes de seguir.
+- **Corregido:** abrir una copia suelta y más antigua de la app cambiaba la versión que
+  Windows muestra en «Aplicaciones instaladas».
+
 ## 1.5.0
 
 - **Nuevo:** instalador para Windows (`Anotop.at-Setup.exe`): un asistente que pone la app

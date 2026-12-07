@@ -29,15 +29,25 @@
   #define OutputDir "..\dist"
 #endif
 
-#define AppName "Anotop.at"
+; NO cambies AppGuid: es lo que hace que una versión nueva sustituya a la anterior en vez
+; de instalarse dos veces. Es el mismo que INSTALLER_APP_ID (core/windows_integration.py).
+; La primera llave doble es como se escribe una llave en Inno Setup.
+; «build_installer.py --prueba» cambia AppGuid, AppName y SetupName para crear un
+; instalador de prueba que no toque la instalación real del equipo.
+#ifndef AppGuid
+  #define AppGuid "{{E5AD69A1-1234-4C82-BF91-80954F9BDB36}"
+#endif
+#ifndef AppName
+  #define AppName "Anotop.at"
+#endif
+#ifndef SetupName
+  #define SetupName "Anotop.at-Setup"
+#endif
 #define ExeName "Anotop.at.exe"
 #define RepoUrl "https://github.com/bamdab7/anotop.at"
 
 [Setup]
-; NO cambies AppId: es lo que hace que una versión nueva sustituya a la anterior en vez
-; de instalarse dos veces. Es el mismo que INSTALLER_APP_ID (core/windows_integration.py).
-; La primera llave doble es como se escribe una llave en Inno Setup.
-AppId={{E5AD69A1-1234-4C82-BF91-80954F9BDB36}
+AppId={#AppGuid}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -60,7 +70,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 
 OutputDir={#OutputDir}
-OutputBaseFilename=Anotop.at-Setup
+OutputBaseFilename={#SetupName}
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\{#ExeName}
 UninstallDisplayName={#AppName}
@@ -68,7 +78,10 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 
-; Si la app está abierta, el asistente ofrece cerrarla antes de copiar el archivo.
+; Si la app está abierta, el instalador y el desinstalador piden cerrarla antes de
+; seguir. La app crea esta marca al abrirse (APP_MUTEX en main.py). Sin ella, al
+; desinstalar con la app abierta el programa se quedaba en la carpeta.
+AppMutex=AnotadorPDF.App
 CloseApplications=yes
 RestartApplications=no
 
