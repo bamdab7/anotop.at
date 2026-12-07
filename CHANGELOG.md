@@ -5,6 +5,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+## 1.5.1
+
 - **Corregido:** desinstalar o reinstalar con la app abierta dejaba el programa en su
   carpeta. Ahora el asistente pide cerrar la app antes de seguir.
 - **Corregido:** abrir una copia suelta y más antigua de la app cambiaba la versión que
