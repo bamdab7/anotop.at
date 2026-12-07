@@ -4,6 +4,7 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtTest import QTest
@@ -122,3 +123,24 @@ def test_closing_during_download_cancels_it(qapp):
     _wait_until(lambda: not created[0].parent.exists())
     QApplication.processEvents()
     assert not launched
+
+
+def test_update_on_linux_replaces_the_appimage_and_relaunches(qapp, tmp_path):
+    appimage = tmp_path / "Anotop.at.AppImage"
+    appimage.write_bytes(b"\x7fELF viejo")
+    downloads, relaunched, quit_calls = [], [], []
+
+    def downloader(url, target, progress):
+        Path(target).write_bytes(b"\x7fELF nuevo")
+        downloads.append(Path(target))
+
+    dialog = UpdateDialog(fetch=lambda: NEW_RELEASE, downloader=downloader, exe=str(appimage),
+                          current="1.0.0", platform="linux", relauncher=relaunched.append,
+                          launcher=lambda script: pytest.fail("en Linux no hay script"),
+                          quit_app=lambda: quit_calls.append(True))
+    _wait_until(lambda: not dialog.install_button.isHidden())
+    dialog.install_button.click()
+    _wait_until(lambda: quit_calls)
+    assert appimage.read_bytes() == b"\x7fELF nuevo"
+    assert relaunched == [str(appimage)]
+    assert not downloads[0].parent.exists()  # la descarga se borra

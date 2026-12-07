@@ -19,8 +19,11 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QProgressBar, QPush
                                QTextBrowser, QVBoxLayout)
 
 from anotador import APP_NAME, GITHUB_REPO, __version__
-from anotador.core.updates import (ASSET_NAME, download, fetch_latest_release, is_newer,
-                                   looks_like_exe, updater_environment, updater_script)
+from anotador.core.updates import (ASSET_NAME, LINUX_ASSET_NAME, download,
+                                   fetch_latest_release, is_linux, is_newer,
+                                   linux_relaunch_environment, looks_like_exe,
+                                   relaunch_command, replace_appimage, updater_environment,
+                                   updater_script)
 
 from .windows_dialog import running_exe
 
@@ -65,6 +68,23 @@ def launch_updater(script: Path) -> None:
                      env=updater_environment(os.environ))
 
 
+def installed_program() -> str | None:
+    """El archivo que hay que sustituir al actualizar; ``None`` desde el código.
+
+    En Linux es el AppImage (su ruta la da la variable ``APPIMAGE``), no el programa
+    que hay dentro, que está en una carpeta temporal de solo lectura.
+    """
+    if is_linux():
+        return os.environ.get("APPIMAGE") if getattr(sys, "frozen", False) else None
+    return running_exe()
+
+
+def relaunch_appimage(appimage: str) -> None:
+    """Vuelve a abrir el AppImage en cuanto se cierre esta app."""
+    subprocess.Popen(relaunch_command(appimage, os.getpid()), close_fds=True,
+                     start_new_session=True, env=linux_relaunch_environment(os.environ))
+
+
 def app_pids() -> list[int]:
     """Procesos que hay que esperar a que terminen para poder sustituir el .exe.
 
@@ -82,19 +102,23 @@ def app_pids() -> list[int]:
 class UpdateDialog(QDialog):
     def __init__(self, parent=None, *, fetch=None, downloader=download, exe=None,
                  launcher=launch_updater, before_install=lambda: True, quit_app=None,
-                 current: str = __version__, repo: str = GITHUB_REPO):
+                 current: str = __version__, repo: str = GITHUB_REPO,
+                 platform: str = sys.platform, relauncher=relaunch_appimage):
         """Los parámetros con nombre sirven para probarlo sin red ni archivos reales.
 
         ``before_install`` pregunta si se puede cerrar la app (cambios sin guardar);
         ``quit_app`` la cierra para que el actualizador pueda sustituir los archivos.
+        ``platform`` y ``relauncher`` permiten probar en Windows lo que pasa en Linux.
         """
         super().__init__(parent)
         self.setWindowTitle("Buscar actualizaciones")
         self.setMinimumWidth(480)
         self._fetch = fetch or (lambda: fetch_latest_release(repo))
         self._download = downloader
-        self._exe = exe if exe is not None else running_exe()
+        self._exe = exe if exe is not None else installed_program()
         self._launch = launcher
+        self._linux = is_linux(platform)
+        self._relaunch = relauncher
         self._before_install = before_install
         self._quit_app = quit_app
         self._current = current
@@ -171,7 +195,8 @@ class UpdateDialog(QDialog):
                                 "<code>git pull</code>.")
         elif release.download_url is None:
             self.status.setText(f"Hay una versión nueva: <b>{release.version}</b>, pero no "
-                                "tiene descarga para Windows. Mírala en GitHub.")
+                                f"tiene descarga para {'Linux' if self._linux else 'Windows'}. "
+                                "Mírala en GitHub.")
         else:
             size = f" ({release.size / 1e6:.0f} MB)" if release.size else ""
             self.status.setText(f"Hay una versión nueva: <b>{release.version}</b>{size}. "
@@ -205,7 +230,7 @@ class UpdateDialog(QDialog):
                 self._download(url, new, report)
                 if cancel.is_set():
                     raise DownloadCancelled()
-                if not looks_like_exe(new, size):
+                if not looks_like_exe(new, size, "linux" if self._linux else "win32"):
                     raise RuntimeError("la descarga está incompleta o no es el programa")
                 return new
             except BaseException:
@@ -253,6 +278,9 @@ class UpdateDialog(QDialog):
             self.status.setText(f"No se pudo descargar la actualización.<br><small>{error}"
                                 "</small>")
             return
+        if self._linux:
+            self._install_appimage(new)
+            return
         script = new.parent / "actualizar.ps1"
         started = new.parent / "iniciado"
         # Con BOM: si no, PowerShell 5 lee mal las tildes de las rutas («Año», «Peña»…).
@@ -267,6 +295,21 @@ class UpdateDialog(QDialog):
         self.progress.setMaximum(0)  # barra animada mientras arranca
         self.status.setText("Preparando la instalación…")
         self._wait_for_updater(started, time.monotonic() + UPDATER_START_TIMEOUT_S)
+
+    def _install_appimage(self, new: Path) -> None:
+        """Linux: se cambia el archivo ya (se puede aunque esté abierto) y se reabre."""
+        try:
+            replace_appimage(self._exe, new)
+            self._relaunch(self._exe)
+        except OSError as exc:
+            self._updater_failed(str(exc))
+            return
+        finally:
+            shutil.rmtree(new.parent, ignore_errors=True)
+        self.status.setText("Instalada. La app se cerrará y se volverá a abrir.")
+        if self._quit_app is not None:
+            self._quit_app()
+        self.accept()
 
     def _wait_for_updater(self, started: Path, deadline: float) -> None:
         """Cierra la app solo cuando el script de actualización ya está en marcha."""
@@ -286,8 +329,8 @@ class UpdateDialog(QDialog):
         self.status.setText(
             "No se pudo instalar la actualización automáticamente "
             f"<small>({reason})</small>. Puedes instalarla a mano: pulsa «Ver en GitHub», "
-            "descarga <b>Anotop.at.exe</b>, cierra la app y pon el archivo descargado en "
-            "lugar del que usas ahora.")
+            f"descarga <b>{LINUX_ASSET_NAME if self._linux else ASSET_NAME}</b>, cierra la "
+            "app y pon el archivo descargado en lugar del que usas ahora.")
 
     def _open_page(self) -> None:
         if self._release and self._release.page_url:

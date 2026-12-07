@@ -3,7 +3,11 @@
 Esta guía es para quien nunca haya instalado un programa descargado de GitHub. Se tarda
 unos cinco minutos. No hace falta instalar nada más ni ser administrador del ordenador.
 
-**Necesitas:** Windows 10 u 11.
+**Necesitas:** Windows 10 u 11, o Linux de 64 bits (Ubuntu 22.04 o posterior, Debian 12,
+Fedora, Arch, Mint 21…).
+
+- **Windows:** sigue los pasos del 1 al 6.
+- **Linux:** ve directamente a [Instalar en Linux](#instalar-en-linux).
 
 ---
 
@@ -101,6 +105,64 @@ El programa solo se conecta a Internet cuando pulsas «Buscar actualizaciones».
 1. En el programa: **⋯** › **Abrir PDFs con doble clic…** › **Quitar el registro**.
 2. Cierra el programa y borra el archivo **Anotop.at.exe**.
 3. Borra también los accesos directos que hubieras creado.
+
+---
+
+## Instalar en Linux
+
+En Linux el programa es un **AppImage**: un único archivo que funciona en casi cualquier
+distribución sin instalar nada ni usar `sudo`.
+
+### 1. Descargarlo
+
+En la [página de la última versión](https://github.com/bamdab7/anotop.at/releases/latest),
+apartado **Assets**, descarga **`Anotop.at-x86_64.AppImage`**. Muévelo a un sitio fijo,
+por ejemplo a una carpeta `Aplicaciones` dentro de tu carpeta personal.
+
+### 2. Darle permiso para ejecutarse
+
+Linux no deja abrir un archivo descargado como programa hasta que lo marcas:
+
+- **Con el ratón:** clic derecho en el archivo › **Propiedades** › **Permisos** y activa
+  **Permitir ejecutar el archivo como un programa** (en GNOME, el interruptor
+  **Ejecutable como programa**).
+- **Con la terminal**, desde la carpeta donde está:
+
+  ```
+  chmod +x Anotop.at-x86_64.AppImage
+  ```
+
+Después, ábrelo con doble clic (o con `./Anotop.at-x86_64.AppImage`).
+
+> **Si no se abre y en Ubuntu 22.04 o anteriores sale un error sobre «FUSE»**, instala
+> la biblioteca que usan los AppImage: `sudo apt install libfuse2`. En Ubuntu 24.04 o
+> posterior el paquete se llama `libfuse2t64`. En Arch, Fedora y la mayoría de las demás
+> ya viene instalada.
+
+### 3. Añadirlo al menú y abrir los PDF con doble clic
+
+1. En el programa, pulsa **⋯** › **Abrir PDFs con doble clic…**.
+2. Pulsa **Añadir al escritorio**.
+
+Anotop.at aparecerá en el menú de aplicaciones (como cualquier otro programa) y será el
+que abra los archivos PDF. Si prefieres otro para los PDF, puedes cambiarlo en la
+configuración de tu escritorio o con clic derecho en un PDF › **Abrir con**.
+
+> Si mueves o renombras el archivo AppImage, repite el paso 2.
+
+### 4. Actualizar
+
+Igual que en Windows: **⋯** › **Buscar actualizaciones…** › **Descargar e instalar**. El
+programa sustituye el archivo AppImage por el nuevo (conserva su nombre y su carpeta) y
+se vuelve a abrir. Para eso necesita poder escribir en la carpeta donde lo tienes.
+
+### 5. Desinstalar
+
+1. En el programa: **⋯** › **Abrir PDFs con doble clic…** › **Quitar del escritorio**.
+2. Cierra el programa y borra el archivo AppImage.
+
+Si quieres quitarlo todo, borra también las carpetas `~/.config/AnotadorPDF` (tus
+preferencias) y `~/.local/share/AnotadorPDF` (registro de errores y copias de seguridad).
 
 ---
 

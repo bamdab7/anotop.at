@@ -2,16 +2,20 @@
 
 Se dibujan con la fuente de iconos de Windows («Segoe Fluent Icons» en Windows 11,
 «Segoe MDL2 Assets» en Windows 10): son los mismos que usan las aplicaciones del
-sistema, así la app parece nativa y no hay que incluir archivos de imagen. Si
-ninguna de las dos fuentes existe, el icono sale vacío y los botones muestran
-su texto.
+sistema, así la app parece nativa.
+
+Esas fuentes solo están en Windows y no se pueden repartir con la app. En Linux
+se usan los mismos iconos sacados de «Fluent UI System Icons» (de Microsoft,
+licencia MIT), guardados como SVG en ``fluent_icons/``.
 """
 
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QFont, QFontDatabase, QGuiApplication, QIcon, QPainter,
                            QPalette, QPen, QPixmap)
+from PySide6.QtSvg import QSvgRenderer
 
 from anotador.core.annotations import Color
 
@@ -19,6 +23,7 @@ from . import theme
 
 ICON_PX = 64  # se dibuja grande y Qt lo reduce: nítido también en pantallas escaladas
 ICON_FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
+SVG_DIR = Path(__file__).with_name("fluent_icons")  # un <nombre>.svg por cada clave de GLYPHS
 
 # Código de cada símbolo en la fuente (comprobados uno a uno dibujándolos).
 GLYPHS = {
@@ -82,22 +87,19 @@ def icon(name: str, strip: Color | None = None) -> QIcon:
     """Icono del símbolo ``name``. Con ``strip``, una franja de ese color debajo
     (como el botón de resaltar de Word): así se ve el color que se va a usar."""
     family = icon_font_family()
-    if family is None:
-        return QIcon()
     pixmap = _new_pixmap()
+    glyph_box = QRectF(0, 0, ICON_PX, ICON_PX * 0.8 if strip is not None else ICON_PX)
+    if family is None:
+        _draw_svg(pixmap, name, glyph_box)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setRenderHint(QPainter.TextAntialiasing)
-    font = QFont(family)
-    glyph_box = QRectF(0, 0, ICON_PX, ICON_PX)
-    if strip is not None:
-        font.setPixelSize(round(ICON_PX * 0.68))
-        glyph_box = QRectF(0, 0, ICON_PX, ICON_PX * 0.8)
-    else:
-        font.setPixelSize(round(ICON_PX * 0.8))
-    painter.setFont(font)
-    painter.setPen(_foreground())
-    painter.drawText(glyph_box, Qt.AlignCenter, GLYPHS[name])
+    if family is not None:
+        font = QFont(family)
+        font.setPixelSize(round(ICON_PX * (0.68 if strip is not None else 0.8)))
+        painter.setFont(font)
+        painter.setPen(_foreground())
+        painter.drawText(glyph_box, Qt.AlignCenter, GLYPHS[name])
     if strip is not None:
         bar = QRectF(ICON_PX * 0.14, ICON_PX * 0.82, ICON_PX * 0.72, ICON_PX * 0.13)
         painter.setPen(QPen(QColor(0, 0, 0, 70), 2))  # que se vean también los colores claros
@@ -105,6 +107,26 @@ def icon(name: str, strip: Color | None = None) -> QIcon:
         painter.drawRoundedRect(bar, 4, 4)
     painter.end()
     return QIcon(pixmap)
+
+
+def _draw_svg(pixmap: QPixmap, name: str, box: QRectF) -> None:
+    """Dibuja el SVG del símbolo ``name`` centrado en ``box``, del color del tema.
+
+    Ocupa lo mismo que el símbolo de la fuente (un 80 % del lado), para que los
+    botones midan igual en Windows y en Linux.
+    """
+    renderer = QSvgRenderer(str(SVG_DIR / f"{name}.svg"))
+    if not renderer.isValid():
+        return
+    side = min(box.width(), box.height()) * 0.8
+    target = QRectF(box.center().x() - side / 2, box.center().y() - side / 2, side, side)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    renderer.render(painter, target)
+    # Los SVG vienen en gris oscuro: se pinta encima el color del tema solo donde hay dibujo.
+    painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
+    painter.fillRect(target, _foreground())
+    painter.end()
 
 
 def swatch_icon(color: Color) -> QIcon:

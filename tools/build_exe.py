@@ -123,7 +123,8 @@ def unused(dest):
     return False
 
 
-a = Analysis([config["script"]], pathex=[config["root"]], excludes=config["excludes"])
+a = Analysis([config["script"]], pathex=[config["root"]], excludes=config["excludes"],
+             datas=[tuple(d) for d in config["datas"]])
 removed = [entry for entry in a.binaries + a.datas if unused(entry[0])]
 a.binaries = [entry for entry in a.binaries if not unused(entry[0])]
 a.datas = [entry for entry in a.datas if not unused(entry[0])]
@@ -185,6 +186,8 @@ def main() -> int:
         "icon": str(icon),
         "version_file": str(version),
         "unused": UNUSED,
+        # Iconos SVG de reserva (anotador/ui/icons.py): se usan si falta la fuente de Windows.
+        "datas": [[str(ROOT / "anotador" / "ui" / "fluent_icons"), "anotador/ui/fluent_icons"]],
         # Cosas que no usa la app y que, si no, se colarían y engordarían el .exe.
         # (yaml: numpy lo importa solo si está instalado.)
         "excludes": ["tkinter", "pytest", "PyInstaller", "yaml"],

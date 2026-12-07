@@ -41,12 +41,21 @@ Guía para quien mantiene el proyecto. Las versiones se publican solas con GitHu
 2. Saca de `CHANGELOG.md` las novedades de esa versión (`tools/release_notes.py`). Si no
    las encuentra, se detiene sin publicar nada.
 3. Pasa los tests, crea el .exe y lo prueba abriendo un PDF.
-4. Publica la versión en [Releases](https://github.com/bamdab7/anotop.at/releases) con
-   las novedades como descripción y dos archivos:
-   - `Anotop.at.exe`: el programa.
+4. En paralelo, en Ubuntu, crea el AppImage para Linux (`appimage.yml`, que ejecuta
+   `tools/build_appimage.py`) y lo prueba igual. Si falla, no se publica nada.
+5. Publica la versión en [Releases](https://github.com/bamdab7/anotop.at/releases) con
+   las novedades como descripción y tres archivos:
+   - `Anotop.at.exe`: el programa para Windows.
+   - `Anotop.at-x86_64.AppImage`: el programa para Linux.
    - `AnotadorPDF.exe`: una copia con el nombre que tenía la app hasta la 1.1.0, para que
      esas versiones encuentren la actualización. Se puede dejar de subir cuando ya nadie
      use una versión antigua.
+
+El AppImage se puede probar sin publicar una versión: en GitHub, pestaña **Actions** ›
+**Crear AppImage (Linux)** › **Run workflow**. Al terminar, el archivo y una captura de la
+app abierta quedan en **Artifacts**, al final de la página de esa ejecución. No se puede
+crear desde Windows (PyInstaller solo empaqueta para el sistema en el que se ejecuta);
+sí desde WSL con las bibliotecas de Qt instaladas (ver la lista en `appimage.yml`).
 
 La descripción se puede corregir después desde la página de la versión en GitHub
 (**Edit release**). Conviene corregir también `CHANGELOG.md` para que coincidan.

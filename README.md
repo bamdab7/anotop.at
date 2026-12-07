@@ -4,7 +4,7 @@
 [![Licencia: AGPL v3](https://img.shields.io/badge/licencia-AGPL%20v3-blue.svg)](LICENSE)
 [![Última versión](https://img.shields.io/github/v/release/bamdab7/anotop.at?label=versi%C3%B3n)](https://github.com/bamdab7/anotop.at/releases/latest)
 
-**Anotop.at** es una aplicación de escritorio para Windows que abre documentos PDF y
+**Anotop.at** es una aplicación de escritorio para Windows y Linux que abre documentos PDF y
 permite **anotarlos**: resaltar, subrayar y tachar texto, añadir notas adhesivas y
 cuadros de texto, y dibujar a mano alzada con ratón o lápiz táctil. Su diseño se inspira
 en Papers, el visor de documentos de GNOME, y en Vista Previa de macOS.
@@ -52,9 +52,10 @@ se modifica nunca.
   recientes.
 - **Recuerda la sesión:** tamaño y posición de la ventana, ancho del panel lateral, última
   carpeta usada y la página en la que se dejó cada documento.
-- **Integración con Windows:** abrir los PDF con doble clic desde el Explorador y
-  actualizar la app con un clic desde el menú **⋯ › Buscar actualizaciones…**. La app
-  solo se conecta a Internet al buscar actualizaciones.
+- **Integración con el sistema:** abrir los PDF con doble clic desde el Explorador de
+  Windows o el gestor de archivos de Linux, y actualizar la app con un clic desde el menú
+  **⋯ › Buscar actualizaciones…**. La app solo se conecta a Internet al buscar
+  actualizaciones.
 
 Las novedades de cada versión están en **[CHANGELOG.md](CHANGELOG.md)**.
 
@@ -76,15 +77,18 @@ Las novedades de cada versión están en **[CHANGELOG.md](CHANGELOG.md)**.
 
 ## Instalación
 
-No hace falta instalar Python ni ningún otro programa: basta con descargar
-`Anotop.at.exe` de la [última versión](https://github.com/bamdab7/anotop.at/releases/latest)
-y abrirlo. Es un único archivo que lo incluye todo.
+No hace falta instalar Python ni ningún otro programa: basta con descargar de la
+[última versión](https://github.com/bamdab7/anotop.at/releases/latest) el archivo del
+sistema que se use y abrirlo. Es un único archivo que lo incluye todo.
+
+| Sistema | Archivo |
+|---|---|
+| Windows 10 u 11 (64 bits) | `Anotop.at.exe` |
+| Linux de 64 bits: Ubuntu 22.04 o posterior, Debian 12, Fedora, Arch, Mint 21… | `Anotop.at-x86_64.AppImage` |
 
 👉 **[Guía de instalación paso a paso](INSTALAR.md)**, pensada para personas sin
 experiencia: explica también cómo abrir los PDF con doble clic, cómo actualizar y cómo
 desinstalar.
-
-Requisitos: Windows 10 u 11 de 64 bits.
 
 ## Errores y sugerencias
 
@@ -104,5 +108,7 @@ licencia.
 Se eligió la AGPL porque es la licencia de [PyMuPDF](https://github.com/pymupdf/PyMuPDF)
 (AGPL v3 o licencia comercial de Artifex), de la que depende la app. Además usa
 [Qt for Python / PySide6](https://www.qt.io/qt-for-python) (LGPL v3) y
-[NumPy](https://numpy.org) (BSD). Los iconos son los de la fuente Segoe Fluent Icons
-incluida en Windows; la app no los distribuye.
+[NumPy](https://numpy.org) (BSD). En Windows, los iconos son los de la fuente Segoe Fluent
+Icons incluida en el sistema; en Linux se usan los equivalentes de
+[Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT,
+© Microsoft), incluidos en `anotador/ui/fluent_icons/` con su licencia.

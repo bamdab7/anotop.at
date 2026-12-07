@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from anotador import __version__
-from anotador.core.updates import (ASSET_NAME, LEGACY_ASSET_NAME, is_newer, looks_like_exe,
+from anotador.core.updates import (ASSET_NAME, LEGACY_ASSET_NAME, LINUX_ASSET_NAME, is_newer,
+                                   linux_relaunch_environment, looks_like_exe, relaunch_command,
+                                   replace_appimage,
                                    parse_release, parse_version, updater_environment,
                                    updater_script)
 
@@ -147,3 +149,67 @@ def test_launch_updater_really_runs_the_script(tmp_path):
     while not done.exists() and time.monotonic() < deadline:
         time.sleep(0.1)
     assert done.exists(), "el script de actualización no llegó a ejecutarse"
+
+
+# ---- Linux (AppImage)
+
+def test_parse_release_picks_the_file_for_each_system():
+    data = dict(RELEASE, assets=RELEASE["assets"] + [
+        {"name": "Anotop.at-x86_64.AppImage",
+         "browser_download_url": "https://x/Anotop.at-x86_64.AppImage", "size": 7000}])
+    assert parse_release(data, platform="win32").download_url == "https://x/Anotop.at.exe"
+    linux = parse_release(data, platform="linux")
+    assert linux.download_url == "https://x/Anotop.at-x86_64.AppImage"
+    assert linux.size == 7000
+    # Una versión sin AppImage no ofrece en Linux el .exe de Windows.
+    assert parse_release(RELEASE, platform="linux").download_url is None
+
+
+def test_looks_like_exe_checks_the_format_of_each_system(tmp_path):
+    elf = tmp_path / "Anotop.at-x86_64.AppImage"
+    elf.write_bytes(b"\x7fELF" + b"\0" * 96)
+    exe = tmp_path / "Anotop.at.exe"
+    exe.write_bytes(b"MZ" + b"\0" * 98)
+    assert looks_like_exe(elf, 100, platform="linux")
+    assert not looks_like_exe(exe, platform="linux")
+    assert looks_like_exe(exe, platform="win32")
+    assert not looks_like_exe(elf, platform="win32")
+
+
+def test_replace_appimage_keeps_name_and_makes_it_executable(tmp_path):
+    current = tmp_path / "MiAnotop.AppImage"
+    current.write_bytes(b"viejo")
+    new = tmp_path / "descarga" / LINUX_ASSET_NAME
+    new.parent.mkdir()
+    new.write_bytes(b"nuevo")
+    replace_appimage(current, new)
+    assert current.read_bytes() == b"nuevo"
+    assert not current.with_name(current.name + ".nuevo").exists()
+    if sys.platform != "win32":
+        assert current.stat().st_mode & 0o111
+
+
+def test_replace_appimage_failing_leaves_the_current_one(tmp_path):
+    current = tmp_path / "Anotop.AppImage"
+    current.write_bytes(b"viejo")
+    with pytest.raises(OSError):
+        replace_appimage(current, tmp_path / "no-existe")
+    assert current.read_bytes() == b"viejo"
+    assert list(tmp_path.iterdir()) == [current]
+
+
+def test_relaunch_command_waits_for_the_app():
+    command = relaunch_command("/home/ana/Apps/Anotop.at.AppImage", 1234)
+    assert command[:2] == ["/bin/sh", "-c"]
+    assert command[-2:] == ["1234", "/home/ana/Apps/Anotop.at.AppImage"]  # sin comillas que escapar
+
+
+def test_linux_relaunch_environment_restores_the_original():
+    env = linux_relaunch_environment({
+        "HOME": "/home/ana", "APPIMAGE": "/a.AppImage", "APPDIR": "/tmp/.mount_x",
+        "LD_LIBRARY_PATH": "/tmp/.mount_x/usr/bin/_internal", "LD_LIBRARY_PATH_ORIG": "/opt/lib",
+        "_PYI_APPLICATION_HOME_DIR": "/tmp/.mount_x"})
+    assert env["HOME"] == "/home/ana"
+    assert env["LD_LIBRARY_PATH"] == "/opt/lib"
+    assert not {"APPIMAGE", "APPDIR", "LD_LIBRARY_PATH_ORIG", "_PYI_APPLICATION_HOME_DIR"} & set(env)
+    assert "LD_LIBRARY_PATH" not in linux_relaunch_environment({"LD_LIBRARY_PATH": "/x"})

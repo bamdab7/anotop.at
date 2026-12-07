@@ -2,8 +2,9 @@
 
 Sin esto, en el .exe (que no tiene consola) un error de Python no se ve: la acción no
 hace nada o la app se cierra sin explicación. Con ``CrashHandler`` el error se guarda
-en ``errores.log`` (en ``%LOCALAPPDATA%\\AnotadorPDF``) y aparece el aviso «Algo ha
-fallado» (con un botón para contarlo en GitHub si ``REPORTING_ENABLED``).
+en ``errores.log`` (en ``%LOCALAPPDATA%\\AnotadorPDF``; en Linux, en
+``~/.local/share/AnotadorPDF``) y aparece el aviso «Algo ha fallado» (con un botón
+para contarlo en GitHub si ``REPORTING_ENABLED``).
 """
 
 import os
@@ -27,6 +28,10 @@ def log_folder() -> Path:
     custom = os.environ.get(SETTINGS_DIR_ENV)
     if custom:
         return Path(custom)
+    if sys.platform.startswith("linux"):
+        # La carpeta de datos de freedesktop (~/.local/share), no una visible en la personal.
+        from anotador.core.linux_integration import data_home
+        return data_home() / LOG_DIR_NAME
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / LOG_DIR_NAME
 
 

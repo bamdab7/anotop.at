@@ -5,6 +5,9 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Nuevo:** versión para Linux (Ubuntu, Debian, Fedora, Arch, Mint…): un único archivo
+  AppImage que se abre sin instalar nada. Desde el menú se puede añadir al menú de
+  aplicaciones y abrir los PDF con doble clic, y se actualiza sola como en Windows.
 - **Nuevo:** «Ayuda › Atajos de teclado» (F1) muestra todos los atajos, con un buscador.
 - **Nuevo:** si la app se cierra de golpe (un fallo, un apagón…) con anotaciones sin
   guardar, al volver a abrirla ofrece las pestañas que había y, al abrir cada PDF,

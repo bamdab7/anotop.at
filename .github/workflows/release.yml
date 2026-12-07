@@ -1,6 +1,7 @@
 # Publica una versión nueva al subir una etiqueta como «v1.1.0».
-# Crea el .exe (un solo archivo), lo prueba y sube Anotop.at.exe a las Releases,
-# con las novedades de CHANGELOG.md. De ahí descarga la app las actualizaciones.
+# Crea el .exe para Windows y el AppImage para Linux (un solo archivo cada uno),
+# los prueba y los sube a las Releases con las novedades de CHANGELOG.md. De ahí
+# descarga la app las actualizaciones.
 # Pasos para publicar: docs/PUBLICAR.md.
 name: Publicar versión
 
@@ -12,7 +13,12 @@ permissions:
   contents: write  # para crear la release
 
 jobs:
+  # Linux: lo crea appimage.yml (también se puede lanzar a mano para probar).
+  appimage:
+    uses: ./.github/workflows/appimage.yml
+
   release:
+    needs: appimage  # si el AppImage falla, no se publica nada
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,10 +68,17 @@ jobs:
       - name: Copia con el nombre antiguo
         run: Copy-Item dist\Anotop.at.exe dist\AnotadorPDF.exe
 
+      - name: Traer el AppImage
+        uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: dist
+
       - name: Publicar la release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/Anotop.at.exe
             dist/AnotadorPDF.exe
+            dist/Anotop.at-x86_64.AppImage
           body_path: ${{ runner.temp }}/notas.md

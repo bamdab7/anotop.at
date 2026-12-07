@@ -1,6 +1,7 @@
 """Ventana principal."""
 
 import os
+import sys
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -39,6 +40,7 @@ from .toolbars import CustomizeDialog, ToolBar, ToolbarPrefs
 from .report_dialog import ReportDialog
 from .shortcuts_dialog import Section, ShortcutsDialog, action_rows
 from .update_dialog import UpdateDialog
+from .linux_dialog import LinuxIntegrationDialog
 from .windows_dialog import DoubleClickDialog
 from . import theme
 from .widgets import (DocumentTabBar, Pill, RestoreTabsBar, SegmentedControl, TitleBlock,
@@ -415,8 +417,10 @@ class MainWindow(QMainWindow):
         self.act_markup.toggled.connect(self._set_markup_visible)
 
         self.act_double_click = QAction("Abrir PDFs con &doble clic…", self)
-        self.act_double_click.setToolTip("Registrar Anotop.at en Windows para abrir los "
-                                         "PDF con doble clic")
+        self.act_double_click.setToolTip(
+            "Añadir Anotop.at al menú de aplicaciones y abrir los PDF con doble clic"
+            if sys.platform.startswith("linux") else
+            "Registrar Anotop.at en Windows para abrir los PDF con doble clic")
         self.act_double_click.triggered.connect(self.show_double_click_dialog)
 
         self.act_updates = QAction("Buscar &actualizaciones…", self)
@@ -705,7 +709,10 @@ class MainWindow(QMainWindow):
             view.viewport().update()  # el fondo alrededor de las páginas
 
     def show_double_click_dialog(self) -> None:
-        DoubleClickDialog(self).exec()
+        if sys.platform.startswith("linux"):
+            LinuxIntegrationDialog(self).exec()
+        else:
+            DoubleClickDialog(self).exec()
 
     def show_report_dialog(self) -> None:
         log = log_folder() / LOG_FILE_NAME

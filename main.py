@@ -18,6 +18,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from anotador import APP_NAME
+from anotador.core.linux_integration import DESKTOP_NAME
 from anotador.core.single_instance import channel_name
 from anotador.ui.app_icon import app_icon
 from anotador.ui.crash import CrashHandler
@@ -60,6 +61,10 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
+    if sys.platform.startswith("linux"):
+        # Une la ventana con su entrada del menú (anotop-at.desktop): así GNOME y KDE
+        # muestran el icono de la app en el dock, sobre todo con Wayland.
+        app.setDesktopFileName(DESKTOP_NAME)
     window = None
     # Errores inesperados: al registro y aviso «Algo ha fallado» (en el .exe no se
     # verían). Con --screenshot no hay nadie mirando: solo se apuntan.

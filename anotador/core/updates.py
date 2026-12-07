@@ -1,6 +1,7 @@
 """Actualizaciones desde las «Releases» de GitHub.
 
-Cada versión publicada lleva el programa como un único archivo, ``Anotop.at.exe``.
+Cada versión publicada lleva el programa como un único archivo por sistema:
+``Anotop.at.exe`` para Windows y ``Anotop.at-x86_64.AppImage`` para Linux.
 Actualizar es: descargarlo, cerrar la app y poner el nuevo en lugar del que se
 estaba usando.
 
@@ -11,7 +12,9 @@ deja sustituirlo).
 """
 
 import json
+import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -21,6 +24,7 @@ ASSET_NAME = "Anotop.at.exe"  # nombre del archivo en cada Release de GitHub
 # Nombre que buscan las versiones hasta la 1.1.0 (cuando la app se llamaba Anotador
 # PDF). Cada Release lleva también una copia con este nombre (ver release.yml).
 LEGACY_ASSET_NAME = "AnotadorPDF.exe"
+LINUX_ASSET_NAME = "Anotop.at-x86_64.AppImage"
 USER_AGENT = "Anotop.at-actualizador"  # GitHub pide un User-Agent; no lleva datos personales
 TIMEOUT_S = 15
 
@@ -44,14 +48,24 @@ class Release:
     version: str
     notes: str           # descripción de la versión (Markdown)
     page_url: str        # página de la versión en GitHub
-    download_url: str | None  # el .exe para Windows (None si no lo tiene)
+    download_url: str | None  # el programa para este sistema (None si no lo tiene)
     size: int = 0
 
 
-def parse_release(data: dict) -> Release:
-    """Interpreta la respuesta de ``/repos/<repo>/releases/latest`` de la API de GitHub."""
+def is_linux(platform: str = sys.platform) -> bool:
+    return platform.startswith("linux")
+
+
+def parse_release(data: dict, platform: str = sys.platform) -> Release:
+    """Interpreta la respuesta de ``/repos/<repo>/releases/latest`` de la API de GitHub.
+
+    ``download_url`` es el archivo para el sistema ``platform`` (el actual si no se dice).
+    """
     assets = {a.get("name", "").lower(): a for a in data.get("assets", [])}
-    asset = assets.get(ASSET_NAME.lower()) or assets.get(LEGACY_ASSET_NAME.lower())
+    if is_linux(platform):
+        asset = assets.get(LINUX_ASSET_NAME.lower())
+    else:
+        asset = assets.get(ASSET_NAME.lower()) or assets.get(LEGACY_ASSET_NAME.lower())
     return Release(
         version=data["tag_name"].lstrip("vV"),
         notes=data.get("body") or "",
@@ -77,13 +91,15 @@ def fetch_latest_release(repo: str) -> Release | None:
         raise
 
 
-def looks_like_exe(path, expected_size: int = 0) -> bool:
-    """Comprobación básica de que la descarga es un programa de Windows completo."""
+def looks_like_exe(path, expected_size: int = 0, platform: str = sys.platform) -> bool:
+    """Comprobación básica de que la descarga es un programa completo para ``platform``."""
     path = Path(path)
     if not path.is_file() or (expected_size and path.stat().st_size != expected_size):
         return False
+    # Así empiezan todos los programas de Linux (ELF, también los AppImage) y de Windows.
+    magic = b"ELF" if is_linux(platform) else b"MZ"
     with open(path, "rb") as f:
-        return f.read(2) == b"MZ"  # así empiezan todos los .exe
+        return f.read(len(magic)) == magic
 
 
 def download(url: str, target, progress=None, chunk: int = 256 * 1024) -> None:
@@ -173,4 +189,58 @@ def updater_environment(environ: dict[str, str]) -> dict[str, str]:
     env = {key: value for key, value in environ.items()
            if not key.upper().startswith(("_PYI_", "_MEIPASS"))}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+# ---- Linux (AppImage)
+#
+# En Linux sí se puede sustituir un programa mientras se usa: el que está abierto
+# sigue leyendo el archivo antiguo hasta cerrarse. No hace falta script como en
+# Windows: se cambia el archivo y se vuelve a abrir cuando la app ya se ha cerrado.
+
+def replace_appimage(current, new) -> None:
+    """Pone ``new`` (la descarga) en lugar de ``current`` (el AppImage en uso).
+
+    Se copia junto al actual y luego se renombra: así, si algo falla a mitad, el
+    actual no se toca. Conserva el nombre que le haya puesto la persona.
+    """
+    current, new = Path(current), Path(new)
+    temporary = current.with_name(current.name + ".nuevo")
+    try:
+        with open(new, "rb") as source, open(temporary, "wb") as target:
+            while data := source.read(1024 * 1024):
+                target.write(data)
+        os.chmod(temporary, 0o755)  # que se pueda ejecutar
+        os.replace(temporary, current)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def relaunch_command(appimage: str, pid: int) -> list[str]:
+    """Orden que espera a que se cierre la app (``pid``) y abre ``appimage``.
+
+    Hay que esperar: si la nueva se abre mientras la vieja sigue abierta, le pasa
+    los archivos a la vieja (una sola ventana) y se cierra.
+    """
+    script = ('i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 600 ]; do '
+              'sleep 0.1; i=$((i+1)); done; exec "$2"')
+    return ["/bin/sh", "-c", script, "anotop-actualizar", str(int(pid)), str(appimage)]
+
+
+def linux_relaunch_environment(environ: dict[str, str]) -> dict[str, str]:
+    """Variables de entorno para volver a abrir el AppImage.
+
+    Se quitan las que pone el AppImage abierto (``APPDIR``, ``APPIMAGE``…: el nuevo
+    pone las suyas) y las de PyInstaller, que cambia ``LD_LIBRARY_PATH`` para usar
+    sus bibliotecas; se deja como estaba antes de abrir la app.
+    """
+    env = updater_environment(environ)
+    for key in ("APPDIR", "APPIMAGE", "ARGV0", "OWD"):
+        env.pop(key, None)
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is not None:
+        env["LD_LIBRARY_PATH"] = original
+    else:
+        env.pop("LD_LIBRARY_PATH", None)
     return env
