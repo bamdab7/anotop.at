@@ -896,20 +896,37 @@ class MainWindow(QMainWindow):
 
     def _open_recovering(self, path) -> PdfDocument | None:
         """Abre el PDF. Si quedó una copia de seguridad (la app se cerró sin guardar),
-        pregunta si recuperarla. Devuelve None si no se pudo abrir."""
+        pregunta si recuperarla. Devuelve None si no se pudo abrir.
+
+        Si recuperarla falla, el PDF no se abre y la copia se conserva: puede ser algo
+        pasajero (disco lleno, el antivirus revisando el archivo) y, con el PDF abierto,
+        la siguiente copia de seguridad la sustituiría. Al volver a abrirlo se puede
+        reintentar o elegir «Descartar»."""
         folder = self._backup_folder()
         backup = find_backup(folder, path)
         if backup is not None and self._ask_recover(backup):
+            copy = doc = None
             try:
-                doc = PdfDocument(path, source=working_copy(backup))
+                copy = working_copy(backup)
+                doc = PdfDocument(path, source=copy)
             except (OSError, DocumentError) as exc:
-                QMessageBox.warning(
-                    self, "No se pudieron recuperar las anotaciones",
-                    f"La copia de seguridad de «{Path(path).name}» está dañada: se abre "
-                    f"el PDF tal como estaba guardado.\n\n{exc}")
-            else:
+                error = str(exc)
+            if doc is not None:
                 self._backed_up[doc] = (doc.path, doc.revision)  # vale hasta guardar
                 return doc
+            # Fuera del «except»: mientras dura, el error retiene el archivo abierto y
+            # Windows no deja borrarlo.
+            if copy is not None:
+                try:
+                    copy.unlink(missing_ok=True)
+                except OSError:
+                    pass  # se borrará con las copias viejas
+            QMessageBox.warning(
+                self, "No se pudieron recuperar las anotaciones",
+                f"No se pudo abrir la copia de seguridad de «{Path(path).name}». "
+                "La copia se conserva: vuelve a abrir el PDF para intentarlo de nuevo, "
+                f"o elige «Descartar» para abrirlo tal como estaba guardado.\n\n{error}")
+            return None
         if backup is not None:
             delete_backup(folder, path)
         try:

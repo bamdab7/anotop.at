@@ -97,7 +97,7 @@ def looks_like_exe(path, expected_size: int = 0, platform: str = sys.platform) -
     if not path.is_file() or (expected_size and path.stat().st_size != expected_size):
         return False
     # Así empiezan todos los programas de Linux (ELF, también los AppImage) y de Windows.
-    magic = b"ELF" if is_linux(platform) else b"MZ"
+    magic = b"\x7fELF" if is_linux(platform) else b"MZ"
     with open(path, "rb") as f:
         return f.read(len(magic)) == magic
 

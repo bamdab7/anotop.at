@@ -1,6 +1,7 @@
 """Copias de seguridad de las anotaciones sin guardar."""
 
 import os
+import re
 from datetime import datetime, timedelta
 
 import pymupdf
@@ -240,3 +241,54 @@ def test_backup_matches_the_open_document_after_every_kind_of_change(busy_pdf, f
     assert [(a.kind, a.text) for a in reopened.all_annotations()] == \
         [(a.kind, a.text) for a in expected]
     reopened.close()
+
+
+@pytest.fixture
+def linked_pdf(tmp_path):
+    """Cuatro páginas. La primera tiene un enlace a la última, que trae una nota; la
+    lista de anotaciones de la primera es un objeto aparte («/Annots 12 0 R»)."""
+    doc = pymupdf.open()
+    for i in range(4):
+        doc.new_page(width=300, height=400).insert_text((20, 40), f"Página {i + 1}")
+    doc[3].add_text_annot((200, 200), "nota de la última")
+    doc[0].insert_link({"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(20, 20, 120, 50),
+                        "page": 3})
+    page_xref = doc.page_xref(0)
+    annots = doc.get_new_xref()
+    doc.update_object(annots, doc.xref_get_key(page_xref, "Annots")[1])
+    doc.xref_set_key(page_xref, "Annots", f"{annots} 0 R")
+    path = tmp_path / "enlazado.pdf"
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def test_backup_only_looks_at_the_changed_pages(linked_pdf):
+    from anotador.core.document import _annotation_objects
+    doc = PdfDocument(linked_pdf)
+    raw = doc._doc
+    objects = _annotation_objects(raw, [0])
+    assert raw.page_xref(0) in objects
+    assert raw.xref_get_key(raw.page_xref(0), "Annots")[0] == "xref"
+    link = raw[0].first_link
+    assert link is not None
+    # La página del destino del enlace entra (es una referencia), pero no se recorre:
+    # su nota y su contenido se quedan fuera.
+    last_note = doc.annotations(3)[0].xref
+    assert last_note not in objects
+    contents = raw.xref_get_key(raw.page_xref(3), "Contents")[1]
+    assert not objects & {int(x) for x in re.findall(r"(\d+) 0 R", contents)}
+    doc.close()
+
+
+def test_backup_with_a_separate_annotation_list(linked_pdf, folder):
+    doc = PdfDocument(linked_pdf)
+    doc.add_note(0, (100, 150), "nueva", RED)
+    _same_as_backup(doc, folder)
+    old_note = doc.annotations(3)[0]
+    doc.move_annotation(3, old_note.xref, 10, 10)
+    doc.set_annotation_text(3, old_note.xref, "editada")
+    _same_as_backup(doc, folder)
+    doc.delete_annotation(0, next(a for a in doc.annotations(0) if a.text == "nueva").xref)
+    _same_as_backup(doc, folder)
+    doc.close()

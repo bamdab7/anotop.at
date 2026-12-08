@@ -226,7 +226,7 @@ class UpdateDialog(QDialog):
 
         def work():
             try:
-                new = folder / ASSET_NAME
+                new = folder / (LINUX_ASSET_NAME if self._linux else ASSET_NAME)
                 self._download(url, new, report)
                 if cancel.is_set():
                     raise DownloadCancelled()

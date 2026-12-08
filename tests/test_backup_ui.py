@@ -164,3 +164,31 @@ def test_closing_normally_still_remembers_the_tabs(make_window, pdf, make_pdf):
     win = make_window()
     paths, active = win._saved_tabs()
     assert len(paths) == 2 and active == 1
+
+
+def test_a_failed_recovery_keeps_the_copy(make_window, pdf, monkeypatch):
+    """Si no se puede abrir la copia, no se borra ni se abre el PDF (la siguiente
+    copia la sustituiría): se puede reintentar o descartar al volver a abrirlo."""
+    first = make_window()
+    first.open_file(pdf)
+    add_note(first)
+    first._write_backups()
+    crash(first)
+    folder = first._backup_folder()
+    find_backup(folder, pdf).copy.write_bytes(b"esto no es un PDF")
+
+    from anotador.ui import main_window
+    warnings = []
+    monkeypatch.setattr(main_window.QMessageBox, "warning",
+                        lambda *args: warnings.append(args[1]))
+    win = make_window(recover=True)
+    assert not win.open_file(pdf)
+    assert warnings == ["No se pudieron recuperar las anotaciones"]
+    assert win.documents == []
+    assert find_backup(folder, pdf) is not None
+    assert not list(folder.glob("*.recuperado*"))  # sin restos de la copia de trabajo
+
+    win._ask_recover = lambda backup: False  # «Descartar»
+    assert win.open_file(pdf)
+    assert not win._doc.modified
+    assert find_backup(folder, pdf) is None

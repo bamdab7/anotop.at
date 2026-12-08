@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 from array import array
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -146,15 +147,55 @@ class _OpenOperation:
         self.pages: set[int] = set()
 
 
-def _copy_changed_objects(source, target) -> None:
-    """Pasa a ``target`` los objetos de ``source`` que son distintos. Los dos tienen
-    que venir del mismo archivo (mismos números de objeto). ``source`` solo se lee."""
+_REFERENCE = re.compile(r"\b(\d+)\s+\d+\s+R\b")  # «12 0 R»: otro objeto del PDF
+# Referencias que suben hacia la página o el árbol de páginas: no se siguen.
+_UPWARD_REFERENCE = re.compile(r"/(?:P|Parent)\s*\d+\s+\d+\s+R\b")
+_PAGE_TYPE = re.compile(r"/Type\s*/Page\b")
+
+
+def _annotation_objects(doc, pages) -> set[int]:
+    """Objetos que cambian al anotar las páginas ``pages``: el diccionario de cada
+    página y todo lo que cuelga de sus anotaciones (aspecto, ventana emergente,
+    fuentes del aspecto…). El texto, las imágenes y las fuentes de la página no se
+    tocan al anotar, así que se quedan fuera: comparar todo el PDF tarda segundos en
+    un libro largo.
+
+    No se entra en otras páginas (p. ej. el destino de un enlace), para no acabar
+    recorriendo el documento entero.
+    """
+    count = doc.xref_length()
+    found: set[int] = set()
+    pending: list[int] = []
+
+    def add(text: str) -> None:
+        for match in _REFERENCE.finditer(_UPWARD_REFERENCE.sub("", text)):
+            xref = int(match.group(1))
+            if 0 < xref < count and xref not in found:
+                found.add(xref)
+                pending.append(xref)
+
+    for index in pages:
+        page_xref = doc.page_xref(index)
+        found.add(page_xref)
+        add(doc.xref_get_key(page_xref, "Annots")[1])
+    while pending:
+        text = doc.xref_object(pending.pop(), compressed=True)
+        if not _PAGE_TYPE.search(text):
+            add(text)
+    return found
+
+
+def _copy_changed_objects(source, target, xrefs) -> None:
+    """Pasa a ``target`` los objetos de ``source`` que son distintos, entre ``xrefs``
+    y los que ``source`` tenga de más (los nuevos). Los dos tienen que venir del
+    mismo archivo (mismos números de objeto). ``source`` solo se lee."""
     pdf = pymupdf._as_pdf_document(target)
     count = source.xref_length()
     original_count = target.xref_length()
     while target.xref_length() < count:
         target.get_new_xref()
-    for xref in range(1, count):
+    candidates = {x for x in xrefs if 0 < x < count} | set(range(original_count, count))
+    for xref in sorted(candidates):
         try:
             text = source.xref_object(xref, compressed=True)
         except Exception:  # p. ej. un objeto nuevo que luego se deshizo
@@ -792,6 +833,9 @@ class PdfDocument:
         # tal como se abrió o guardó.
         self._steps: dict[int, HistoryStep] = {}
         self._operation_open: _OpenOperation | None = None
+        # Páginas cambiadas desde entonces, también por pasos ya deshechos o
+        # descartados: solo ellas pueden ser distintas del archivo (ver save_copy).
+        self._touched_pages: set[int] = set()
         self._display_lists: dict = {}  # son del archivo abierto: al cambiarlo, se tiran
         try:
             self._doc.journal_enable()
@@ -837,6 +881,7 @@ class PdfDocument:
     def _operation(self, label: str, *indices: int):
         """Todo cambio del documento va aquí dentro (MuPDF lo exige para poder deshacerlo).
         ``indices`` son las páginas que cambian."""
+        self._touched_pages.update(indices)
         if self._operation_open is not None:  # dentro de un grupo: se suma a ese paso
             self._operation_open.pages.update(indices)
             yield
@@ -942,13 +987,16 @@ class PdfDocument:
         funcionar. Así que se abre aparte el archivo de partida, sin historial, se le
         copian (leyéndolos) los objetos que han cambiado, y se guarda esa otra copia.
         Los números de los objetos coinciden porque los dos salen del mismo archivo.
+        Solo se comparan los objetos de las páginas cambiadas (``_annotation_objects``).
         """
         if self._operation_open is not None:
             raise DocumentError("Hay un cambio a medias.")
         try:
             copy = pymupdf.open(self._doc.name)
             try:
-                _copy_changed_objects(self._doc, copy)
+                xrefs = _annotation_objects(self._doc, sorted(self._touched_pages))
+                xrefs.add(self._doc.pdf_catalog())
+                _copy_changed_objects(self._doc, copy, xrefs)
                 copy.save(target, garbage=0, encryption=pymupdf.PDF_ENCRYPT_KEEP)
             finally:
                 copy.close()
