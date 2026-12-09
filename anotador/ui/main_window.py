@@ -242,8 +242,9 @@ class MainWindow(QMainWindow):
 
     @property
     def documents(self) -> list[PdfDocument]:
-        """Documentos abiertos, en el orden de las pestañas."""
-        return [view.document for view in self._views]
+        """Documentos abiertos, en el orden de las pestañas. Al abrir un PDF, su pestaña
+        se activa un momento antes de tener el documento puesto: esa aún no cuenta."""
+        return [view.document for view in self._views if view.document is not None]
 
     def _setup_view(self, view: PageView) -> None:
         """Conecta una vista nueva con la ventana. Sus avisos solo cuentan mientras su

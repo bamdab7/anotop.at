@@ -9,6 +9,7 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
   de cada anotación (al guardar la copia de seguridad).
 - **Corregido:** si no se podían recuperar las anotaciones tras un cierre inesperado, la
   copia de seguridad se borraba. Ahora se conserva para volver a intentarlo.
+- **Corregido:** al abrir un PDF con otro ya abierto aparecía el aviso «Algo ha fallado».
 
 ## 1.5.1
 

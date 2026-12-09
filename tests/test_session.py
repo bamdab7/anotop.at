@@ -112,3 +112,19 @@ def test_restoring_does_not_repeat_an_open_tab(new_window, make_pdf):
     again.open_file(b)  # p. ej. se abrió con doble clic
     again.restore_tabs()
     assert sorted(_names(again)) == ["a.pdf", "b.pdf"]
+
+
+def test_opening_a_second_tab_raises_no_error(new_window, make_pdf, monkeypatch):
+    """Issue #1: al abrir otro PDF, la pestaña nueva se activa antes de tener su
+    documento y apuntar las pestañas abiertas fallaba (los errores dentro de una señal
+    de Qt no paran el test por sí solos: se recogen con sys.excepthook)."""
+    import sys
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+    a, b = (make_pdf([(300, 400)], name=f"{n}.pdf") for n in "ab")
+    win = new_window()
+    win.open_file(a)
+    win.open_file(b)
+    QApplication.processEvents()
+    assert errors == []
+    assert sorted(_names(win)) == ["a.pdf", "b.pdf"]
