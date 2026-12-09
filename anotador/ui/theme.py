@@ -108,7 +108,8 @@ def apply_theme(app, dark: bool | None = None, accent: Accent = DEFAULT_ACCENT) 
         font.setPointSizeF(UI_FONT_SIZE)
         app.setFont(font)
 
-    app.setStyleSheet(stylesheet(colors, _chevron_file(colors.icon)))
+    app.setStyleSheet(stylesheet(colors, _chevron_file(colors.icon),
+                                 _chevron_file(colors.icon, "right")))
     return colors
 
 
@@ -118,26 +119,30 @@ def apply_appearance(app, mode: ThemeMode, accent: Accent) -> Colors:
     return apply_theme(app, dark, accent)
 
 
-def _chevron_file(color: str) -> str:
-    """Flecha de los desplegables. Al darles estilo propio, Qt deja de dibujarla, y
-    la hoja de estilos solo acepta imágenes de archivo: la dibujamos y la guardamos
-    en la carpeta temporal."""
+def _chevron_file(color: str, direction: str = "down") -> str:
+    """Flecha de los desplegables (``down``) y de las ramas plegadas del índice
+    (``right``). Al darles estilo propio, Qt deja de dibujarla, y la hoja de estilos
+    solo acepta imágenes de archivo: la dibujamos y la guardamos en la carpeta temporal."""
     folder = Path(tempfile.gettempdir()) / "anotador-pdf"
     folder.mkdir(exist_ok=True)
-    path = folder / f"chevron-{color.lstrip('#')}.png"
+    suffix = "" if direction == "down" else f"-{direction}"
+    path = folder / f"chevron-{color.lstrip('#')}{suffix}.png"
     if not path.exists():
         pixmap = QPixmap(40, 40)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(QPen(QColor(color), 4.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        painter.drawPolyline([QPointF(9, 15), QPointF(20, 26), QPointF(31, 15)])
+        if direction == "right":
+            painter.drawPolyline([QPointF(15, 9), QPointF(26, 20), QPointF(15, 31)])
+        else:
+            painter.drawPolyline([QPointF(9, 15), QPointF(20, 26), QPointF(31, 15)])
         painter.end()
         pixmap.save(str(path))
     return path.as_posix()
 
 
-def stylesheet(c: Colors, chevron: str = "") -> str:
+def stylesheet(c: Colors, chevron: str = "", chevron_right: str = "") -> str:
     return f"""
 QMainWindow, QDialog {{ background: {c.toolbar}; }}
 
@@ -232,6 +237,12 @@ QWidget#sidebar QStackedWidget, QWidget#sidebar QLabel {{ background: {c.sidebar
 QWidget#sidebar QAbstractItemView::item {{ border-radius: 7px; padding: 4px; color: {c.text}; }}
 QWidget#sidebar QAbstractItemView::item:hover {{ background: {c.hover}; }}
 QWidget#sidebar QAbstractItemView::item:selected {{ background: {c.accent}; color: #ffffff; }}
+/* En el índice, la sangría (donde va la flecha) no se marca: si no, queda un bloque
+   cuadrado pegado al elemento redondeado */
+QWidget#sidebar QTreeView {{ selection-background-color: transparent; }}
+QWidget#sidebar QTreeView::branch {{ background: {c.sidebar}; }}
+QWidget#sidebar QTreeView::branch:has-children:closed {{ image: url({chevron_right}); }}
+QWidget#sidebar QTreeView::branch:has-children:open {{ image: url({chevron}); }}
 QWidget#sidebar QListView#thumbnails::item {{ color: {c.secondary}; padding: 6px; }}
 QWidget#sidebar QListView#thumbnails::item:selected {{ background: {c.pressed};
     color: {c.text}; }}
