@@ -5,6 +5,8 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+## 1.5.2
+
 - **Mejorado:** en documentos largos, la app ya no se queda parada un momento poco después
   de cada anotación (al guardar la copia de seguridad).
 - **Corregido:** si no se podían recuperar las anotaciones tras un cierre inesperado, la
