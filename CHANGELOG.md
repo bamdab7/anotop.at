@@ -5,6 +5,11 @@ versión en GitHub y lo que se muestra en la app en **Buscar actualizaciones**.
 
 ## Sin publicar
 
+- **Corregido:** en los PDF hechos con Word que usan la fuente Cambria, al seleccionar texto
+  aparecían bloques azules enormes y superpuestos, la selección terminaba en una palabra
+  que no era y los resaltados guardados salían varias líneas más altos. Ahora la selección,
+  los resaltados y la búsqueda se ajustan a cada línea de texto.
+
 ## 1.5.2
 
 - **Mejorado:** en documentos largos, la app ya no se queda parada un momento poco después

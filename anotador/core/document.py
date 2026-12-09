@@ -15,6 +15,7 @@ from .annotations import (INK, INK_SIMPLIFY_TOLERANCE, NOTE_ICON_SIZE, TEXT_BOX,
                           TEXT_BOX_DEFAULT_SIZE, TEXT_BOX_FONT_SIZE, TEXT_BOX_MIN_SIZE,
                           AnnotationInfo, Color, MarkupKind, Rect, Selection, TextSelection,
                           kind_label)
+from .font_metrics import fix_font_metrics
 from .geometry import scale_for_zoom
 from .ink import Point, Stroke, simplify_stroke, stroke_touches
 from .night import night_pixels
@@ -246,6 +247,7 @@ class PdfDocument:
         self._annots: dict[int, list[AnnotationInfo]] = {}  # caché por página
         self._inks: dict[int, list[_InkStrokes]] = {}  # trazos para la goma, por página
         self._text_doc = None  # copia de solo lectura para extraer texto (ver _text_page)
+        self._fonts_fixed: set[int] = set()  # páginas de esa copia con las fuentes ya revisadas
         try:
             self._doc = pymupdf.open(Path(source) if source is not None else self.path)
         except Exception as exc:
@@ -380,15 +382,25 @@ class PdfDocument:
         como un cambio (y estropearía deshacer/rehacer), así que el texto se lee
         de una segunda copia del archivo, sin historial. Las anotaciones no
         cambian el texto de la página, así que las dos copias siempre coinciden.
+
+        Como esta copia no se guarda nunca, aquí también se corrigen las fuentes que
+        declaran un ascender/descender absurdo (ver ``core/font_metrics.py``), cuyas
+        cajas de texto, si no, taparían las líneas vecinas. Por eso el texto de esta copia
+        solo debe leerse a través de este método: si no, MuPDF carga la fuente sin corregir
+        y ya no la vuelve a leer.
         """
         if self._text_doc is None:
             self._text_doc = pymupdf.open(self._doc.name)
+        if index not in self._fonts_fixed:
+            fix_font_metrics(self._text_doc, index)
+            self._fonts_fixed.add(index)
         return self._text_doc[index]
 
     def _close_text_doc(self) -> None:
         if self._text_doc is not None:
             self._text_doc.close()
             self._text_doc = None
+        self._fonts_fixed.clear()  # la próxima copia se abre de nuevo, sin corregir
 
     # ---- Selección de texto ------------------------------------------------
 
